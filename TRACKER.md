@@ -57,7 +57,7 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### V3 / V5 modes (M, split; needs Code enrichment)
-- [ ] M01c (S) Compare V2 / V3 and V4 / V5 for a plain-English query, side by side with the difference (with CSV)
+All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Reference ranges tab (L, split)
 - [ ] R01a (S) Server: `lab-ranges.js` with self-test; lab limit table and settings in the start-up schema

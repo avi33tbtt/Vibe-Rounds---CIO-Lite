@@ -10,8 +10,15 @@
   const mode = () => $('cqMode').value;
   // V3 / V5: the domains that get approved enrichment codes. Other modes send nothing.
   const enriched = () => mode() === 'v3' || mode() === 'v5';
-  const enrich = () => (enriched() ? [...document.querySelectorAll('#cqEnrich input:checked')].map(i => i.value) : undefined);
-  const showEnrich = () => { $('cqEnrich').hidden = !enriched(); };
+  const ticked = () => [...document.querySelectorAll('#cqEnrich input:checked')].map(i => i.value);
+  const enrich = () => (enriched() ? ticked() : undefined);
+  // The pair a method belongs to; V1 has none. The domain boxes also serve the comparison, so V2 and V4 show them too.
+  const pair = () => ({ v2: ['v2', 'v3'], v3: ['v2', 'v3'], v4: ['v4', 'v5'], v5: ['v4', 'v5'] })[mode()];
+  const showEnrich = () => {
+    const p = pair();
+    $('cqEnrich').hidden = $('cqCompare').hidden = !p;
+    if (p) $('cqCompare').textContent = 'Compare ' + p.join(' / ').toUpperCase();
+  };
 
   async function api(url, body) {
     const r = await fetch(url, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -22,7 +29,7 @@
   }
 
   async function busy(work) {
-    const buttons = [$('cqRun')];
+    const buttons = [$('cqRun'), $('cqCompare')];
     buttons.forEach(b => { b.disabled = true; });
     status.dataset.from = '';
     try { await work(); } catch (e) { say('error', 'Error: ' + e.message); }
@@ -155,6 +162,22 @@
     deleted(id) { if (chatState.id === id) { chatState.id = null; chatState.dirty = true; } },
   };
 
+  // M01c: the same query without and with enrichment, on the same population, as one table in Output
+  const compare = () => busy(async () => {
+    const names = pair(), domains = ticked(), label = names.join(' vs ').toUpperCase();
+    if (!domains.length) return say('error', 'Tick at least one domain to compare.');
+    say('info', 'Running ' + label + '…');
+    const population = $('cqBatch').value, body = { sql: $('cqSql').value, batchId: population, title };
+    const one = (m, more) => api('/api/analytics/custom/run', { ...body, mode: m, ...more })
+      .catch(e => { throw new Error(m.toUpperCase() + ': ' + e.message); });
+    const plain = await one(names[0]), added = await one(names[1], { enrich: domains });
+    const c = CioCompare.build(plain, added, names);
+    if (c.error) return say('error', c.error + ' Both methods can still be run one at a time.');
+    CioOutput.addRun({ ...added, title: ((added.title || 'Custom analytic') + ' · ' + label).slice(0, 80), columns: c.columns, rows: c.rows,
+      truncated: plain.truncated || added.truncated, drilldown: null }, { scopeKey: population, tag: 'comparison' });
+    say('success', label + ' added to Output below.' + (plain.truncated || added.truncated ? ' A result was cut off, so some groups may be missing.' : ''));
+  });
+
   const run = () => busy(async () => {
     if (enriched() && !enrich().length) return say('error', 'Tick at least one domain for ' + mode().toUpperCase() + ', or use V2 / V4.');
     say('info', 'Running…');
@@ -195,6 +218,7 @@
   document.querySelectorAll('input[name=cqIntent]').forEach(r => r.addEventListener('change', intentChanged));
   intentChanged();
   $('cqRun').addEventListener('click', run);
+  $('cqCompare').addEventListener('click', compare);
   showEnrich();   // the browser may restore V3 / V5 after a reload
   $('cqMode').addEventListener('input', () => { showEnrich(); $('cqSql').value = ''; $('cqExplain').textContent = ''; say('', ''); });
 })();
