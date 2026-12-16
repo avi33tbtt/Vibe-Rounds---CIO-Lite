@@ -1,8 +1,12 @@
 'use strict';
 // AI settings: provider, model and API key, and the one place that talks to a provider.
-// Taken from VibeRounds-Clinical-Analytics-App (evidence.js). Unlike the source, nothing is written to the database:
-// a key saved from the page is held in server memory until restart. .env is the fallback.
+// Taken from VibeRounds-Clinical-Analytics-App (evidence.js). Settings saved from the page are kept in the database
+// (table app_settings), encrypted with AES-256-GCM, so they survive page reloads, restarts and redeploys.
+// The encryption secret is SETTINGS_SECRET, or ADMIN_PASSWORD when that is not set. With neither, settings stay in
+// server memory only. .env is the fallback for the key and model.
 // getConfig() returns the real key: server code only, never send it to the browser or log it.
+
+const crypto = require('crypto');
 
 const PROVIDERS = {
   openrouter: { label: 'OpenRouter', url: 'https://openrouter.ai/api/v1/chat/completions', kind: 'openai', hint: 'provider/model-name' },
@@ -18,7 +22,53 @@ const cleanKey = v => (typeof v === 'string' && /^[\x21-\x7e]{8,500}$/.test(v.tr
 const cleanModel = v => (typeof v === 'string' && MODEL_RE.test(v.trim()) ? v.trim() : '');
 const bad = msg => Object.assign(new Error(msg), { status: 400 });
 
-let saved = {};   // { provider, apiKey, model } set from the page
+let saved = {};   // { provider, apiKey, model } set from the page (and loaded from the database at start-up)
+
+// ---- Keeping the settings in the database ----
+const SETTINGS_ROW = 'ai_settings';
+let store = { pool: null, state: 'memory' };   // state: 'memory' (no secret), 'database' (kept), 'error' (could not read or write)
+const secretOf = env => env.SETTINGS_SECRET || env.ADMIN_PASSWORD || '';
+const keyFor = secret => crypto.scryptSync(secret, 'cio-lite-ai-settings', 32);
+function encrypt(obj, secret) {
+  const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', keyFor(secret), iv);
+  const data = Buffer.concat([c.update(JSON.stringify(obj), 'utf8'), c.final()]);
+  return 'v1:' + [iv, c.getAuthTag(), data].map(b => b.toString('base64')).join(':');
+}
+function decrypt(text, secret) {
+  const [v, iv, tag, data] = String(text).split(':');
+  if (v !== 'v1' || !iv || !tag || !data) throw new Error('unknown format');
+  const d = crypto.createDecipheriv('aes-256-gcm', keyFor(secret), Buffer.from(iv, 'base64'));
+  d.setAuthTag(Buffer.from(tag, 'base64'));
+  return JSON.parse(Buffer.concat([d.update(Buffer.from(data, 'base64')), d.final()]).toString('utf8'));
+}
+// Creates the table and loads what was saved. Never throws: the app starts either way.
+async function load(pool, env = process.env) {
+  store = { pool: null, state: 'memory' };
+  const secret = secretOf(env);
+  if (!pool || !secret) return store.state;
+  store.pool = pool;
+  try {
+    await pool.query('CREATE TABLE IF NOT EXISTS app_settings (key text PRIMARY KEY, value text NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())');
+    const r = await pool.query('SELECT value FROM app_settings WHERE key = $1', [SETTINGS_ROW]);
+    store.state = 'database';
+    if (r.rows[0]) {
+      try {
+        const x = decrypt(r.rows[0].value, secret);
+        saved = { provider: cleanProvider(x.provider), apiKey: cleanKey(x.apiKey), model: cleanModel(x.model) };
+        if (!saved.provider) saved = {};
+      } catch { console.error('Saved AI settings could not be read (the secret changed?): enter them again on the Analytics tab.'); }
+    }
+  } catch (e) { store.state = 'error'; console.error('AI settings could not be loaded from the database:', e.message || e.code); }
+  return store.state;
+}
+async function persist(env = process.env) {
+  if (!store.pool) return;
+  try {
+    await store.pool.query('INSERT INTO app_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()',
+      [SETTINGS_ROW, encrypt(saved, secretOf(env))]);
+    store.state = 'database';
+  } catch (e) { store.state = 'error'; console.error('AI settings could not be saved to the database:', e.message || e.code); }
+}
 
 // The .env key and model belong to the .env provider only, so a key is never sent to another provider's host.
 function getConfig(env = process.env) {
@@ -36,7 +86,7 @@ function getConfig(env = process.env) {
 
 // What the browser may see. The last 4 characters are shown only for keys of 12+ characters.
 function publicView(cfg) {
-  return { provider: cfg.provider, providers: Object.fromEntries(Object.entries(PROVIDERS).map(([k, v]) => [k, { label: v.label, hint: v.hint }])), hasKey: !!cfg.apiKey, keyLast4: cfg.apiKey.length >= 12 ? cfg.apiKey.slice(-4) : '', keySource: cfg.keySource, model: cfg.model };
+  return { provider: cfg.provider, providers: Object.fromEntries(Object.entries(PROVIDERS).map(([k, v]) => [k, { label: v.label, hint: v.hint }])), hasKey: !!cfg.apiKey, keyLast4: cfg.apiKey.length >= 12 ? cfg.apiKey.slice(-4) : '', keySource: cfg.keySource, model: cfg.model, storage: store.state };
 }
 
 // Body { provider?, apiKey?, model? }. An empty value keeps the current one, except after a change of provider.
@@ -119,9 +169,9 @@ function register(app, opts = {}) {
     res.set('Cache-Control', 'no-store');
     res.json({ success: true, ...publicView(getConfig()) });
   });
-  app.post('/api/llm/settings', (req, res) => {
+  app.post('/api/llm/settings', async (req, res) => {
     res.set('Cache-Control', 'no-store');
-    try { save(req.body); res.json({ success: true, ...publicView(getConfig()) }); }
+    try { save(req.body); await persist(); res.json({ success: true, ...publicView(getConfig()) }); }
     catch (err) { fail(res, err, 'Saving AI settings'); }
   });
   // Tests the current key and model. A failed call to the provider is a normal 200 with ok: false.
@@ -136,4 +186,4 @@ function register(app, opts = {}) {
   });
 }
 
-module.exports = { register, getConfig, request };
+module.exports = { register, getConfig, request, load };

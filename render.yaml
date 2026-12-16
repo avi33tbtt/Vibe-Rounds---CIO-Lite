@@ -24,3 +24,6 @@ services:
         sync: false
       - key: IMPORT_PASSWORD
         sync: false
+      # Encrypts the AI key stored in the database. Render makes one random value and keeps it across deploys.
+      - key: SETTINGS_SECRET
+        generateValue: true

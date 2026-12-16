@@ -53,6 +53,8 @@ async function start() {
   catch (err) { console.error('Sign-in set-up failed (fix this and restart):', err.message || err.code); }
   try { await pool.query(STARTUP_SQL); console.log('Database schema ready.'); }
   catch (err) { console.error('Schema set-up failed:', err.message || err.code); }
+  // AI settings kept in the database (creates app_settings; must exist before the lock below)
+  console.log('AI settings storage: ' + await llm.load(pool));
   // Close the private tables to the read-only role, then report whether that connection is safe to use
   try {
     await pool.query(readOnly.LOCK_SQL);

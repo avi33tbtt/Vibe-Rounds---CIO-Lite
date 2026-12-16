@@ -4,7 +4,7 @@
 const { Pool } = require('pg');
 const { sslOption } = require('./db');
 
-const PRIVATE_TABLES = ['users', 'sessions', 'messages'];
+const PRIVATE_TABLES = ['users', 'sessions', 'messages', 'app_settings'];
 const bad = msg => Object.assign(new Error(msg), { status: 503 });
 
 // null when no read-only connection is configured
@@ -29,7 +29,7 @@ async function verifyReadOnly(pool) {
   const x = r.rows[0];
   if (x.su) throw bad('The read-only connection is a superuser. Use the role from db-readonly.sql.');
   if (x.writable) throw bad(`The read-only connection can write to ${x.writable} table(s). Use the role from db-readonly.sql.`);
-  if (x.private) throw bad('The read-only connection can read sign-in or message tables. Restart the app, or revoke them.');
+  if (x.private) throw bad('The read-only connection can read sign-in, message or settings tables. Restart the app, or revoke them.');
   return pool;
 }
 

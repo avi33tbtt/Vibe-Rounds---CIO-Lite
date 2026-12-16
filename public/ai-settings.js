@@ -22,7 +22,8 @@
     model.value = d.model;
     hint();
     const keyText = d.hasKey ? 'key set' + (d.keyLast4 ? ' ending ' + d.keyLast4 : '') : 'no key';
-    $('llmSummary').textContent = '(' + providers[d.provider].label + '; ' + keyText + '; model: ' + (d.model || 'none') + ')';
+    const where = d.storage === 'database' ? '' : d.storage === 'error' ? '; NOT kept: database error' : '; NOT kept after a restart: set SETTINGS_SECRET';
+    $('llmSummary').textContent = '(' + providers[d.provider].label + '; ' + keyText + '; model: ' + (d.model || 'none') + where + ')';
   }
 
   async function act(button, work) {
@@ -33,9 +34,10 @@
 
   provider.addEventListener('change', () => { model.value = ''; hint(); });
   $('llmSave').addEventListener('click', e => act(e.target, async () => {
-    show(await api('/api/llm/settings', { provider: provider.value, apiKey: key.value.trim(), model: model.value.trim() }));
+    const d = await api('/api/llm/settings', { provider: provider.value, apiKey: key.value.trim(), model: model.value.trim() });
+    show(d);
     key.value = '';
-    say('success', 'Saved.');
+    say(d.storage === 'database' ? 'success' : 'error', d.storage === 'database' ? 'Saved. It stays after a reload or restart.' : 'Saved for now only: it could not be stored in the database, so it is lost on restart (see the note above).');
   }));
   $('llmTest').addEventListener('click', e => act(e.target, async () => {
     say('info', 'Testing the saved settings (up to 15 seconds)…');

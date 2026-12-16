@@ -183,7 +183,7 @@
     </details>
     <details class="card">
       <summary>AI settings <span id="llmSummary" class="an-muted"></span></summary>
-      <p class="an-muted">Pick a provider and paste your own key. The key stays on the server, in memory only: it is not written to the database, and it is forgotten when the server restarts. To keep it, set it in <code>.env</code>. These settings apply to everyone who uses this server.</p>
+      <p class="an-muted">Pick a provider and paste your own key. Settings are saved on the server and stay after you reload the page or the server restarts. The key is stored encrypted in the database and is never sent back to the browser (only its last 4 characters are shown). These settings apply to everyone who uses this server.</p>
       <div class="form-grid">
         <label>AI provider<select id="llmProvider"><option value="openrouter">OpenRouter</option><option value="openai">ChatGPT (OpenAI)</option><option value="anthropic">Claude (Anthropic)</option><option value="gemini">Gemini (Google)</option></select></label>
         <label>API key (blank keeps the current key)<input type="password" id="llmKey" autocomplete="new-password" spellcheck="false"></label>

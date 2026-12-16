@@ -18,7 +18,7 @@ Open http://localhost:3001 and sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`. 
 
 ## Ask in plain English
 
-On the **Analytics** tab: save a provider, key and model under **AI settings**, set up the read-only connection (`db-readonly.sql`), then chat with the assistant. **Run query** writes one query per question; **Help me plan** talks through what this data can answer and can propose a query (press **Use this query** to move it into the editor). Check the SQL, run it, and the result is added to **Output**.
+On the **Analytics** tab: save a provider, key and model under **AI settings** (kept in the database, encrypted), set up the read-only connection (`db-readonly.sql`), then chat with the assistant. **Run query** writes one query per question; **Help me plan** talks through what this data can answer and can propose a query (press **Use this query** to move it into the editor). Check the SQL, run it, and the result is added to **Output**.
 
 ## Settings (`.env`)
 
@@ -36,7 +36,8 @@ On the **Analytics** tab: save a provider, key and model under **AI settings**, 
 | `HOST` | Listen address. Default is this machine only, or all interfaces on Render |
 | `COHORT_ALLOWED_HOSTS` | Comma-separated host names the app answers to |
 | `LLM_PROVIDER` | `openrouter` (default), `openai`, `anthropic` or `gemini` |
-| `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | Optional AI key and model for that provider |
+| `SETTINGS_SECRET` | Encrypts the AI key saved on the Analytics tab (stored in the `app_settings` table, so it survives reloads, restarts and redeploys). Falls back to `ADMIN_PASSWORD`. If it changes, enter the key again |
+| `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | Optional AI key and model for that provider (used when nothing is saved on the page) |
 | `DATABASE_READONLY_URL` | SELECT-only connection for AI-written SQL; create the role with `db-readonly.sql`. `DB_RO_USER`, `DB_RO_PASSWORD` also work |
 | `IMPORT_MAX_BYTES` | Largest import request (default `512mb`) |
 | `JSON_MAX_BYTES` | Largest other request (default `1mb`) |
