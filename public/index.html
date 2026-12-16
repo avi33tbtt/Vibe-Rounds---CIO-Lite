@@ -21,6 +21,7 @@
   <button type="button" class="tab active" data-tab="tab1">Database</button>
   <button type="button" class="tab" data-tab="tab4">Import data</button>
   <button type="button" class="tab" data-tab="tab5">Analytics</button>
+  <button type="button" class="tab" data-tab="tab6">Reference ranges</button>
 </nav>
 <main class="tab-content">
   <section class="tab-panel active" id="tab1">
@@ -298,6 +299,31 @@
       <div id="outRuns"></div>
     </details>
   </section>
+  <section class="tab-panel" id="tab6">
+    <div class="page-head"><h2>Reference ranges</h2><p>Normal ranges used to flag lab results as Low, Normal or High. For each result the order is: a range you set here, then the range written on the result, then the result's own H / L flag, then the built-in <strong>demo default</strong> (not clinician reviewed). A range belongs to a unit and may be limited to a sex and an age band (age from is included, age to is not). The most specific range that fits the patient is used; if sex or age is unknown only general ranges apply. A result in another unit is never compared.</p></div>
+    <div class="card">
+      <label class="check-row"><input type="checkbox" id="rrDemo" checked> Use demo defaults <span class="an-muted" id="rrDemoNote">(demo default, not clinician reviewed)</span></label>
+      <label class="check-row"><input type="checkbox" id="rrConv"> Convert units for judging <span class="an-muted">(glucose, cholesterol, triglycerides, creatinine: mg/dL with mmol/L or umol/L; off by default; the value shown is never changed)</span></label>
+      <div id="rrStatus" class="status-output" role="status"></div>
+    </div>
+    <div class="card">
+      <h3 id="rrFormTitle">Add range</h3>
+      <div class="form-grid">
+        <label>Test or LOINC code<input id="rrCode" list="rrCodes" type="text" maxlength="100" placeholder="e.g. 718-7"></label>
+        <label>Unit<input id="rrUnit" list="rrUnits" type="text" maxlength="40" placeholder="e.g. g/dL"></label>
+        <label>Sex<select id="rrSex"><option value="">Any</option><option value="M">Male</option><option value="F">Female</option></select></label>
+        <label>Age from<input id="rrAgeMin" type="number" min="0" max="130" step="1"></label>
+        <label>Age to (not included)<input id="rrAgeMax" type="number" min="0" max="130" step="1"></label>
+        <label>Low<input id="rrLow" type="number" step="any"></label>
+        <label>High<input id="rrHigh" type="number" step="any"></label>
+        <label>Note<input id="rrNote" type="text" maxlength="500"></label>
+      </div>
+      <datalist id="rrCodes"></datalist><datalist id="rrUnits"></datalist>
+      <div class="btn-row"><button type="button" class="btn-primary" id="rrSave">Save range</button><button type="button" id="rrCancel" hidden>Cancel edit</button></div>
+      <p class="an-muted">Leave Low or High empty for a one-sided range. The reviewer recorded is the person signed in. Units suggested are the ones found in the imported data for that code.</p>
+    </div>
+    <div id="rrList" class="table-wrap rr-list"></div>
+  </section>
 </main>
 <script src="/app.js"></script>
 <script src="/database.js"></script>
@@ -315,5 +341,7 @@
 <script src="/patients.js"></script>
 <script src="/population.js"></script>
 <script src="/enrich.js"></script>
+<script src="/api/lab-ranges/module.js"></script>
+<script src="/ranges.js"></script>
 </body>
 </html>

@@ -135,3 +135,7 @@ button.pe-id{border:0;background:none;padding:0;font-weight:600;color:var(--acce
 .pe-kind.condition{color:#6a1b9a}.pe-kind.medication{color:#2e7d32}.pe-kind.lab{color:#c62828}.pe-kind.procedure{color:#1565c0}.pe-kind.vaccine{color:#00737f}
 .run-drill h4{margin:14px 0 0}
 .drill-ids{display:flex;flex-wrap:wrap;gap:4px 10px;max-height:160px;max-width:420px;overflow:auto;margin-top:4px}
+
+/* Reference ranges */
+.check-row{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:4px 0}
+.table-wrap.rr-list{max-height:none}

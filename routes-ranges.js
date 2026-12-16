@@ -8,6 +8,7 @@
 //   POST   /api/overrides                   { kind: 'lab_limit', key: <LOINC code>, decision, abnormal_low?, abnormal_high?, unit, sex?, age_min?, age_max?, label?, note? }
 //                                           add or replace one range for (code, unit, sex, age band)   (administrator)
 //   DELETE /api/overrides/:id               remove one range ("reset to default")   (administrator)
+//   GET    /api/lab-ranges/module.js        lab-ranges.js wrapped for the browser (sets window.LabRanges); signed-in only
 //   GET    /api/lab-units?code=<LOINC>      -> { units: [units seen for that code in the imported data] }
 //   GET    /api/lab-ranges/export.csv       your ranges as CSV (?demo=1 adds the demo defaults)
 //   POST   /api/lab-ranges/import           { csv, save?: true }   without save: a preview (nothing written); with save: every row is checked with the same
@@ -160,6 +161,16 @@ function register(app, pool, getReadPool) {
         note = EXCLUDED.note, source = EXCLUDED.source, reviewed_by = EXCLUDED.reviewed_by, reviewed_at = NOW()`,
       [col('key'), col('key2'), col('abnormal_low'), col('abnormal_high'), col('note'), who]);
     return { saved: true, summary, rows };
+  });
+
+  // lab-ranges.js for the browser: the same file the server uses, wrapped so it sets window.LabRanges (no require, no module on the page)
+  let moduleJs = null;
+  app.get('/api/lab-ranges/module.js', (req, res) => {
+    try {
+      if (!moduleJs) moduleJs = '(function(){var module={exports:{}},require=function(){throw new Error("require is not available in the browser")};require.main=null;\n'
+        + require('fs').readFileSync(require('path').join(__dirname, 'lab-ranges.js'), 'utf8') + '\nwindow.LabRanges=module.exports;})();';
+      res.type('application/javascript').set('Cache-Control', 'no-cache').send(moduleJs);
+    } catch (e) { res.status(500).type('text/plain').send('lab-ranges.js could not be read'); }
   });
 
   route('get', '/api/lab-units', 'Listing units', async req => {
