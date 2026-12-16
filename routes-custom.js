@@ -108,7 +108,9 @@ function parsePlanReply(text) {
   return { reply: String(j.reply).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ' ').trim().slice(0, 2000), title: clip(j.title, 80), explanation: clip(j.explanation, 500), sql: typeof j.sql === 'string' && j.sql.trim() ? j.sql.trim() : null };
 }
 
-function register(app, readPool) {
+// readPool is a pool, or a function returning it (the pool may be made after start-up)
+function register(app, readPoolOrGetter) {
+  const getPool = typeof readPoolOrGetter === 'function' ? readPoolOrGetter : () => readPoolOrGetter;
   const route = (method, path, what, work) => app[method](path, async (req, res) => {
     res.set('Cache-Control', 'no-store');
     try { res.json({ success: true, ...(await work(req.body || {})) }); }
@@ -121,7 +123,7 @@ function register(app, readPool) {
 
   // Runs work(client) inside a read-only transaction on the verified read-only connection
   async function readOnly(work) {
-    const client = await (await verifyReadOnly(readPool)).connect();
+    const client = await (await verifyReadOnly(getPool())).connect();
     try {
       await client.query('BEGIN READ ONLY');
       await client.query('SET LOCAL statement_timeout = 60000');

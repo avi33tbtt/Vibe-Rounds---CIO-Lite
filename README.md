@@ -38,7 +38,7 @@ On the **Analytics** tab: save a provider, key and model under **AI settings** (
 | `LLM_PROVIDER` | `openrouter` (default), `openai`, `anthropic` or `gemini` |
 | `SETTINGS_SECRET` | Encrypts the AI key saved on the Analytics tab (stored in the `app_settings` table, so it survives reloads, restarts and redeploys). Falls back to `ADMIN_PASSWORD`. If it changes, enter the key again |
 | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | Optional AI key and model for that provider (used when nothing is saved on the page) |
-| `DATABASE_READONLY_URL` | SELECT-only connection for AI-written SQL; create the role with `db-readonly.sql`. `DB_RO_USER`, `DB_RO_PASSWORD` also work |
+| `DATABASE_READONLY_URL` | Optional. SELECT-only connection for AI-written SQL. When it is empty, the app creates the role `cio_readonly` itself at start-up through `DATABASE_URL` (the database user must be allowed to create roles; the password is derived from `SETTINGS_SECRET` or `ADMIN_PASSWORD`). If that is refused, create the role by hand with `db-readonly.sql` and set this. `DB_RO_USER`, `DB_RO_PASSWORD` also work |
 | `IMPORT_MAX_BYTES` | Largest import request (default `512mb`) |
 | `JSON_MAX_BYTES` | Largest other request (default `1mb`) |
 

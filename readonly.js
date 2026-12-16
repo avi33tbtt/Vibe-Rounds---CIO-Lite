@@ -21,7 +21,7 @@ function createReadPool(env = process.env) {
 
 // Throws (status 503) unless the role is not a superuser, can write to no table and cannot read the private tables
 async function verifyReadOnly(pool) {
-  if (!pool) throw bad('No read-only database connection is configured (DATABASE_READONLY_URL). See db-readonly.sql.');
+  if (!pool) throw bad('No read-only database connection is available. The app tries to create the role cio_readonly itself at start-up (check the start-up log for why it could not); otherwise set DATABASE_READONLY_URL (see db-readonly.sql).');
   const r = await pool.query(`SELECT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) AS su,
     count(*) FILTER (WHERE has_table_privilege(c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE') OR has_any_column_privilege(c.oid, 'INSERT, UPDATE'))::int AS writable,
     count(*) FILTER (WHERE c.relname = ANY($1) AND has_any_column_privilege(c.oid, 'SELECT'))::int AS private
@@ -45,4 +45,50 @@ BEGIN
   END IF;
 END $$;`;
 
-module.exports = { createReadPool, verifyReadOnly, LOCK_SQL };
+
+// ---- Automatic set-up (when DATABASE_READONLY_URL is not given) ----
+// Creates the SELECT-only role cio_readonly through the app's own connection and returns a pool that uses it.
+// Needs a database user that may create roles (an owner on most hosted databases). The password is not asked for:
+// it is derived from the secret (SETTINGS_SECRET or ADMIN_PASSWORD), so it stays the same between restarts.
+// Returns null, and logs why, when it cannot: then DATABASE_READONLY_URL and db-readonly.sql are the way.
+const ROLE = 'cio_readonly';
+function readUrl(env, password) {
+  if (env.DATABASE_URL) { const u = new URL(env.DATABASE_URL); u.username = ROLE; u.password = password; return { DATABASE_READONLY_URL: u.toString() }; }
+  return { DB_RO_USER: ROLE, DB_RO_PASSWORD: password };
+}
+async function autoSetup(pool, env = process.env) {
+  if (env.DATABASE_READONLY_URL || env.DB_RO_USER) return null;   // set by hand: createReadPool handles it
+  const secret = env.SETTINGS_SECRET || env.ADMIN_PASSWORD;
+  if (!pool || !secret) { console.error('Read-only role not created: set ADMIN_PASSWORD or SETTINGS_SECRET, or DATABASE_READONLY_URL.'); return null; }
+  const pw = require('crypto').createHmac('sha256', secret).update('cio-lite-readonly-role').digest('hex').slice(0, 48);   // hex only: safe inside SQL
+  try {
+    await pool.query(`
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${ROLE}') THEN
+    CREATE ROLE ${ROLE} LOGIN PASSWORD '${pw}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+  END IF;
+END $$;
+ALTER ROLE ${ROLE} WITH LOGIN PASSWORD '${pw}';
+ALTER ROLE ${ROLE} SET default_transaction_read_only = on;
+ALTER ROLE ${ROLE} SET statement_timeout = '60s';
+ALTER ROLE ${ROLE} SET idle_in_transaction_session_timeout = '60s';
+DO $$ BEGIN EXECUTE format('GRANT CONNECT ON DATABASE %I TO ${ROLE}', current_database()); END $$;
+GRANT USAGE ON SCHEMA public TO ${ROLE};
+DO $$
+DECLARE t text;
+BEGIN
+  FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename LIKE 'fhir\\_%' LOOP
+    EXECUTE format('GRANT SELECT ON public.%I TO ${ROLE}', t);
+  END LOOP;
+END $$;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO ${ROLE};`);
+    console.log('Read-only role ready (created or updated by the app).');
+    return createReadPool({ ...env, ...readUrl(env, pw) });
+  } catch (e) {
+    console.error('Could not create the read-only role automatically:', e.message || e.code, '- create it by hand with db-readonly.sql and set DATABASE_READONLY_URL.');
+    return null;
+  }
+}
+
+module.exports = { createReadPool, verifyReadOnly, LOCK_SQL, autoSetup };

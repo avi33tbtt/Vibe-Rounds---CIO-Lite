@@ -17,7 +17,7 @@ const { STARTUP_SQL } = require('./schema');
 const app = express();
 const port = parseInt(process.env.PORT || '3001', 10);   // Render sets PORT
 const pool = createPool();
-const readPool = readOnly.createReadPool();   // only for AI-written SQL
+let readPool = readOnly.createReadPool();   // only for AI-written SQL. Made at start-up when not given (readOnly.autoSetup)
 // A path must match exactly, so a gate cannot be passed by writing /API/... or adding a slash
 app.set('case sensitive routing', true);
 app.set('strict routing', true);
@@ -33,7 +33,7 @@ dbRoutes.register(app, pool);
 importRoutes.register(app, pool);
 syntheticRoutes.register(app);
 llm.register(app);
-customRoutes.register(app, readPool);
+customRoutes.register(app, () => readPool);
 
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -55,6 +55,8 @@ async function start() {
   catch (err) { console.error('Schema set-up failed:', err.message || err.code); }
   // AI settings kept in the database (creates app_settings; must exist before the lock below)
   console.log('AI settings storage: ' + await llm.load(pool));
+  // No DATABASE_READONLY_URL: create the SELECT-only role through this connection (must run before the lock below)
+  if (!readPool) readPool = await readOnly.autoSetup(pool);
   // Close the private tables to the read-only role, then report whether that connection is safe to use
   try {
     await pool.query(readOnly.LOCK_SQL);
@@ -69,4 +71,4 @@ async function start() {
 
 if (require.main === module) start();
 
-module.exports = { app, pool, readPool, start };
+module.exports = { app, pool, get readPool() { return readPool; }, start };
