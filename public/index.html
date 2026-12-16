@@ -136,19 +136,19 @@
   </section>
   <section class="tab-panel" id="tab5">
     <div class="page-head"><h2>Analytics</h2></div>
-    <details class="card" id="popPanel" open>
-      <summary>Population / batch <span id="popSummary" class="an-muted"></span></summary>
-      <p class="an-muted">Choose whose data <strong>Ask in plain English</strong> runs on: every batch, one batch, or a batch group (name, name_1, name_2 …).</p>
+    <details class="card">
+      <summary>AI settings <span id="llmSummary" class="an-muted"></span></summary>
+      <p class="an-muted">Pick a provider and paste your own key. Settings are saved on the server and stay after you reload the page or the server restarts. The key is stored encrypted in the database and is never sent back to the browser (only its last 4 characters are shown). These settings apply to everyone who uses this server.</p>
       <div class="form-grid">
-        <label>Population / batch<select id="cqBatch"><option value="">All batches</option></select></label>
+        <label>AI provider<select id="llmProvider"><option value="openrouter">OpenRouter</option><option value="openai">ChatGPT (OpenAI)</option><option value="anthropic">Claude (Anthropic)</option><option value="gemini">Gemini (Google)</option></select></label>
+        <label>API key (blank keeps the current key)<input type="password" id="llmKey" autocomplete="new-password" spellcheck="false"></label>
+        <label>Model name<input type="text" id="llmModel" spellcheck="false" placeholder="provider/model-name"></label>
       </div>
       <div class="btn-row">
-        <button type="button" id="popView" class="btn-primary">View details</button>
-        <button type="button" id="popAll">Use full population</button>
-        <button type="button" id="popDelete" hidden disabled>Delete batch / group</button>
+        <button type="button" id="llmSave">Save</button>
+        <button type="button" id="llmTest">Test connection</button>
       </div>
-      <div id="popStatus" class="status-output" role="status"></div>
-      <div id="popDetails"></div>
+      <div id="llmStatus" class="status-output" role="status"></div>
     </details>
     <details class="card" open>
       <summary>Generate synthetic data</summary>
@@ -171,6 +171,20 @@
         <button type="button" id="synDownloadBtn">Download bundle JSON</button>
       </div>
       <div id="synStatus" class="status-output" role="status"></div>
+    </details>
+    <details class="card" id="popPanel" open>
+      <summary>Population / batch <span id="popSummary" class="an-muted"></span></summary>
+      <p class="an-muted">Choose whose data <strong>Ask in plain English</strong> runs on: every batch, one batch, or a batch group (name, name_1, name_2 …).</p>
+      <div class="form-grid">
+        <label>Population / batch<select id="cqBatch"><option value="">All batches</option></select></label>
+      </div>
+      <div class="btn-row">
+        <button type="button" id="popView" class="btn-primary">View details</button>
+        <button type="button" id="popAll">Use full population</button>
+        <button type="button" id="popDelete" hidden disabled>Delete batch / group</button>
+      </div>
+      <div id="popStatus" class="status-output" role="status"></div>
+      <div id="popDetails"></div>
     </details>
     <details class="card" id="anExplorer">
       <summary>Patient data explorer</summary>
@@ -219,7 +233,20 @@
       <p id="enMeter" class="an-muted"></p>
       <div id="enTable" class="table-wrap"></div>
     </details>
-
+    <details class="card" id="chatsPanel">
+      <summary>Saved chats <span id="chatsCount" class="an-muted"></span></summary>
+      <p class="an-muted">Conversations you saved with <strong>Save chat</strong>, kept in the database for you only. Only the chat text and proposed queries are kept, never result rows. <strong>Open</strong> brings one back below so you can read it or carry on.</p>
+      <div id="chatsEmpty" class="an-muted">No saved chats yet.</div>
+      <div id="chatsList"></div>
+      <div id="chatsStatus" class="status-output" role="status"></div>
+    </details>
+    <details class="card" id="savedPanel">
+      <summary>Saved queries <span id="savedCount" class="an-muted"></span></summary>
+      <p class="an-muted">Queries you saved with <strong>Save query</strong>, kept in the database for you only. <strong>Load</strong> puts one back in the query box below.</p>
+      <div id="savedEmpty" class="an-muted">No saved queries yet.</div>
+      <div id="savedList"></div>
+      <div id="savedStatus" class="status-output" role="status"></div>
+    </details>
     <details class="card" id="cqPanel">
       <summary>Ask in plain English</summary>
       <p class="an-muted">The AI model (see AI settings) writes a read-only query from your question. It gets the question, the table layout and demo codes, not patient records. Do not type patient identifiers into the question.</p>
@@ -254,34 +281,6 @@
       <label class="pe-check"><input type="checkbox" id="cqDrill"> Drill down: also list the case IDs behind each group count</label>
       <div id="cqStatus" class="status-output" role="status"></div>
       <p class="an-muted">Each run is added to the Output section below.</p>
-    </details>
-    <details class="card">
-      <summary>AI settings <span id="llmSummary" class="an-muted"></span></summary>
-      <p class="an-muted">Pick a provider and paste your own key. Settings are saved on the server and stay after you reload the page or the server restarts. The key is stored encrypted in the database and is never sent back to the browser (only its last 4 characters are shown). These settings apply to everyone who uses this server.</p>
-      <div class="form-grid">
-        <label>AI provider<select id="llmProvider"><option value="openrouter">OpenRouter</option><option value="openai">ChatGPT (OpenAI)</option><option value="anthropic">Claude (Anthropic)</option><option value="gemini">Gemini (Google)</option></select></label>
-        <label>API key (blank keeps the current key)<input type="password" id="llmKey" autocomplete="new-password" spellcheck="false"></label>
-        <label>Model name<input type="text" id="llmModel" spellcheck="false" placeholder="provider/model-name"></label>
-      </div>
-      <div class="btn-row">
-        <button type="button" id="llmSave">Save</button>
-        <button type="button" id="llmTest">Test connection</button>
-      </div>
-      <div id="llmStatus" class="status-output" role="status"></div>
-    </details>
-    <details class="card" id="chatsPanel">
-      <summary>Saved chats <span id="chatsCount" class="an-muted"></span></summary>
-      <p class="an-muted">Conversations you saved with <strong>Save chat</strong>, kept in the database for you only. Only the chat text and proposed queries are kept, never result rows. <strong>Open</strong> brings one back above so you can read it or carry on.</p>
-      <div id="chatsEmpty" class="an-muted">No saved chats yet.</div>
-      <div id="chatsList"></div>
-      <div id="chatsStatus" class="status-output" role="status"></div>
-    </details>
-    <details class="card" id="savedPanel">
-      <summary>Saved queries <span id="savedCount" class="an-muted"></span></summary>
-      <p class="an-muted">Queries you saved with <strong>Save query</strong>, kept in the database for you only. <strong>Load</strong> puts one back in the query box above.</p>
-      <div id="savedEmpty" class="an-muted">No saved queries yet.</div>
-      <div id="savedList"></div>
-      <div id="savedStatus" class="status-output" role="status"></div>
     </details>
     <details class="card" id="outputSection" open>
       <summary>Output <span id="outCount" class="an-muted"></span></summary>

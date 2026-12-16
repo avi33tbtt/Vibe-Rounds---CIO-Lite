@@ -63,7 +63,7 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Analytics tab order (S)
-- [ ] UI01 (S) Reorder the Analytics tab sections: AI settings, Generate synthetic data, Population / batch, Patient data explorer, Code enrichment (V3 / V5), Saved chats, Saved queries, Ask in plain English, Output (see PLAN.md "Analytics tab order"; cohort sections are inserted by H01f and H01g)
+All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Cohorts (L, split)
 - [ ] H01a (S) Server: `cohorts` table (start-up schema, closed to the read-only role and the SQL guard); `cohort-criteria.js` (criteria check, copied from the source `prepareCriteria`) with self-test
