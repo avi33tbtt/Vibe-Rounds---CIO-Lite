@@ -52,7 +52,7 @@ Only these four, from the same source commit:
 |---|---|---|
 | Generate synthetic data | `synthetic.js`, `synthetic-insurance.js`, terminology block of `knowledge.js`, `/api/synthetic/generate` | ABDM format and disease modules left out |
 | Connect to a FHIR server | `knowledge.js` `fhirConnect`, its `index.html` section | Keep the host checks; needs the import password |
-| AI settings | `index.html` around line 2934 and 7558, its routes | OpenRouter key stays on the server or in the request, never in the database |
+| AI settings | `index.html` around line 2934 and 7558, its routes | OpenRouter key stays on the server or in the request, never in the database (held in server memory, `.env` fallback) |
 | Custom analytics in plain English | `analytics.js` custom analytic section, `index.html` around lines 3042 and 8448 | Runs AI-written SQL: must keep the SQL guard and the read-only database connection |
 
 ## Settings (`.env`)

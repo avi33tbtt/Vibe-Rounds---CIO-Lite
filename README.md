@@ -31,6 +31,8 @@ Open http://localhost:3001 and sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`. 
 | `SESSION_HOURS` | How long a sign-in lasts |
 | `HOST` | Listen address. Default is this machine only, or all interfaces on Render |
 | `COHORT_ALLOWED_HOSTS` | Comma-separated host names the app answers to |
+| `LLM_PROVIDER` | `openrouter` (default), `openai`, `anthropic` or `gemini` |
+| `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | Optional AI key and model for that provider |
 | `IMPORT_MAX_BYTES` | Largest import request (default `512mb`) |
 | `JSON_MAX_BYTES` | Largest other request (default `1mb`) |
 

@@ -7,6 +7,7 @@ const { securityHeaders, jsonParser, listenHost } = require('./http');
 const auth = require('./auth');
 const dbRoutes = require('./routes-db');
 const syntheticRoutes = require('./routes-synthetic');
+const llm = require('./llm');
 const importRoutes = require('./routes-import');
 const { passwordGate } = importRoutes;
 const { STARTUP_SQL } = require('./schema');
@@ -28,6 +29,7 @@ app.use(jsonParser());
 dbRoutes.register(app, pool);
 importRoutes.register(app, pool);
 syntheticRoutes.register(app);
+llm.register(app);
 
 app.use(express.static(path.join(__dirname, 'public')));
 

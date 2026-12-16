@@ -39,9 +39,12 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Analytics tab
-- [ ] A02 (S) Connect to a FHIR server: server routes and host checks
-- [ ] A03 (S) Connect to a FHIR server: UI
-- [ ] A04 (S) AI settings: routes and UI
 - [ ] A05a (S) Plain English: SQL guard and read-only database connection
 - [ ] A05b (S) Plain English: draft and run routes, population / batch list, V1 / V2 / V4 mode
 - [ ] A05c (S) Plain English: UI, results table and chart
+- [ ] A05d (M) Output section: replicate `#outputSection` of the source app (`index.html`): each run's tables and charts kept on the page, with download and upload; split into S chunks before starting
+
+## Later
+Deferred: "do next" skips these until asked.
+- [ ] A02 (S) Connect to a FHIR server: server routes and host checks
+- [ ] A03 (S) Connect to a FHIR server: UI

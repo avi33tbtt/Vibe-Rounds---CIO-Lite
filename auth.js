@@ -126,7 +126,11 @@ function pgStore(getPool) {
 
 // Path as the router may see it: lower case, no trailing slash
 const normPath = p => p.toLowerCase().replace(/\/+$/, '') || '/';
-const requiredPermission = (method, p) => (method === 'POST' && /^\/api\/(import-fhir|init-schema)$/.test(normPath(p)) ? 'data:import' : 'app:access');
+const requiredPermission = (method, p) => {
+  if (method !== 'POST') return 'app:access';
+  if (/^\/api\/(import-fhir|init-schema)$/.test(normPath(p))) return 'data:import';
+  return /^\/api\/llm\//.test(normPath(p)) ? 'settings:write' : 'app:access';   // only administrators hold it
+};
 
 // getPool is a function so the pool can be created after this is registered.
 function setup(app, getPool, { store: injected, env = process.env, logger = console } = {}) {
