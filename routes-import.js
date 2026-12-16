@@ -248,7 +248,11 @@ function register(app, pool) {
       patient:      { tbl: 'fhir_patient',      ts: true,  cols: ['fhir_resource_id','fhir_resource_type','patient_id','gender','birth_date','address','json_content','ingestion_batch_id'], upd: ['gender','birth_date','address','json_content','ingestion_batch_id'] },
       diagnosis:    { tbl: 'fhir_diagnosis',    ts: true,  cols: ['fhir_resource_id','fhir_resource_type','patient_id','code','code_system','onset_date','json_content','ingestion_batch_id'], upd: ['patient_id','code','code_system','onset_date','json_content','ingestion_batch_id'] },
       observation:  { tbl: 'fhir_observation',  ts: true,  cols: ['fhir_resource_id','fhir_resource_type','patient_id','code','code_system','value','unit','effective_date','json_content','ingestion_batch_id'], upd: ['patient_id','code','code_system','value','unit','effective_date','json_content','ingestion_batch_id'] },
+      medication:   { tbl: 'fhir_medication',   ts: true,  cols: ['fhir_resource_id','fhir_resource_type','patient_id','medication_code','prescribed_date','json_content','ingestion_batch_id'], upd: ['patient_id','medication_code','prescribed_date','json_content','ingestion_batch_id'] },
       encounter:    { tbl: 'fhir_encounter',    ts: true,  cols: ['fhir_resource_id','fhir_resource_type','patient_id','encounter_type','start_date','end_date','json_content','ingestion_batch_id'], upd: ['patient_id','encounter_type','start_date','end_date','json_content','ingestion_batch_id'] },
+      procedure:    { tbl: 'fhir_procedure',    ts: true,  cols: ['fhir_resource_id','fhir_resource_type','patient_id','code','performed_date','json_content','ingestion_batch_id'], upd: ['patient_id','code','performed_date','json_content','ingestion_batch_id'] },
+      immunization: { tbl: 'fhir_immunization', ts: true,  cols: ['fhir_resource_id','fhir_resource_type','patient_id','vaccine_code','occurrence_date','json_content','ingestion_batch_id'], upd: ['patient_id','vaccine_code','occurrence_date','json_content','ingestion_batch_id'] },
+      allergy:      { tbl: 'fhir_allergy',      ts: true,  cols: ['fhir_resource_id','fhir_resource_type','patient_id','substance','reaction','severity','json_content','ingestion_batch_id'], upd: ['patient_id','substance','reaction','severity','json_content','ingestion_batch_id'] },
     };
     const upsertSet = (d) => d.upd.map(c => `${c} = EXCLUDED.${c}`).join(', ') + (d.ts ? ', imported_at = NOW()' : '');
     // Single-row upsert (safe mode)
@@ -338,6 +342,42 @@ function register(app, pool) {
           const endDate = safeTs(resource.period?.end);
           await emit('encounter', [resourceId, resourceType, patientId, encounterType, startDate, endDate, jsonContent, importBatchId]);
           importedCounts.encounters++;
+          break;
+        }
+        case 'MedicationStatement':
+        case 'MedicationRequest': {
+          const patientId = stripRef(resource.subject?.reference) || stripRef(resource.patient?.reference) || 'unknown';
+          // a Prescription (ABDM) points at a Medication entry of the same Bundle; take the code from it when there is no inline code
+          const medRef = resource.medicationReference?.reference, medRes = medRef && bundle.entry.find(x => x.fullUrl === medRef || (x.resource && (medRef === 'urn:uuid:' + x.resource.id || medRef.endsWith('/' + x.resource.id))))?.resource;
+          const medCode = cleanStr(resource.medicationCodeableConcept?.coding?.[0]?.code) || cleanStr(medRes?.resourceType === 'Medication' ? medRes.code?.coding?.[0]?.code : null) || null;
+          const prescribedDate = safeTs(resource.effectiveDateTime || resource.authoredOn);
+          await emit('medication', [resourceId, resourceType, patientId, medCode, prescribedDate, jsonContent, importBatchId]);
+          importedCounts.medications++;
+          break;
+        }
+        case 'Procedure': {
+          const patientId = stripRef(resource.subject?.reference) || stripRef(resource.patient?.reference) || 'unknown';
+          const code = resource.code?.coding?.[0]?.code || null;
+          const performedDate = safeTs(resource.performedDateTime || resource.performedPeriod?.start);
+          await emit('procedure', [resourceId, resourceType, patientId, code, performedDate, jsonContent, importBatchId]);
+          importedCounts.procedures++;
+          break;
+        }
+        case 'Immunization': {
+          const patientId = stripRef(resource.patient?.reference) || stripRef(resource.subject?.reference) || 'unknown';
+          const vaccineCode = resource.vaccineCode?.coding?.[0]?.code || null;
+          const occurrenceDate = safeTs(resource.occurrenceDateTime || resource.occurrenceString);
+          await emit('immunization', [resourceId, resourceType, patientId, vaccineCode, occurrenceDate, jsonContent, importBatchId]);
+          importedCounts.immunizations++;
+          break;
+        }
+        case 'AllergyIntolerance': {
+          const patientId = stripRef(resource.patient?.reference) || 'unknown';
+          const substance = resource.code?.coding?.[0]?.display || resource.code?.text || null;
+          const reaction = resource.reaction?.[0]?.manifestation?.[0]?.coding?.[0]?.display || null;
+          const severity = resource.reaction?.[0]?.severity || null;
+          await emit('allergy', [resourceId, resourceType, patientId, substance, reaction, severity, jsonContent, importBatchId]);
+          importedCounts.allergies++;
           break;
         }
       }
