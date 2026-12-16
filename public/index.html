@@ -170,15 +170,7 @@
       <label class="stack">Query (SQL, you can edit it)<textarea id="cqSql" rows="7" spellcheck="false"></textarea></label>
       <div class="btn-row"><button type="button" id="cqRun">Run query</button></div>
       <div id="cqStatus" class="status-output" role="status"></div>
-      <div id="cqResult" hidden>
-        <h3 id="cqTitle"></h3>
-        <p id="cqScope" class="an-muted"></p>
-        <div id="cqChartBox">
-          <label class="an-muted">Chart value <select id="cqValue"></select></label>
-          <div id="cqChart"></div>
-        </div>
-        <div class="table-wrap"><table id="cqTable"></table></div>
-      </div>
+      <p class="an-muted">Each run is added to the Output section below.</p>
     </details>
     <details class="card">
       <summary>AI settings <span id="llmSummary" class="an-muted"></span></summary>
@@ -194,6 +186,12 @@
       </div>
       <div id="llmStatus" class="status-output" role="status"></div>
     </details>
+    <details class="card" id="outputSection" open>
+      <summary>Output <span id="outCount" class="an-muted"></span></summary>
+      <p class="an-muted">Every plain-English run appears here with its population, method, date and time. Newest on top.</p>
+      <div id="outEmpty" class="an-muted">No output yet. Run a query above.</div>
+      <div id="outRuns"></div>
+    </details>
   </section>
 </main>
 <script src="/app.js"></script>
@@ -204,6 +202,7 @@
 <script src="/import-send.js"></script>
 <script src="/analytics.js"></script>
 <script src="/ai-settings.js"></script>
+<script src="/output.js"></script>
 <script src="/custom.js"></script>
 </body>
 </html>

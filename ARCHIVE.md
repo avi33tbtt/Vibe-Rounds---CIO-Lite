@@ -34,3 +34,5 @@ Tasks move here from [TRACKER.md](TRACKER.md) when finished.
 | 2026-12-16 | A05a | `sql-guard.js`, `readonly.js`, `db-readonly.sql` | commit `A05a`; tested on PostgreSQL 16; no fallback to the read/write connection; fixed two guard bypasses found in the source |
 | 2026-12-16 | A05b | `routes-custom.js`, `custom-views.js`: batch list, draft and run, V1 / V2 / V4 | commit `A05b`; tested on PostgreSQL 16 with a stand-in AI reply; scope is one batch or all batches |
 | 2026-12-16 | A05c | Plain-English UI (`public/custom.js`): batch and mode pickers, editable SQL, table, bar chart | commit `A05c`; browser-tested on PostgreSQL 16 with a stand-in AI reply |
+| 2026-12-16 | A05d | Split into A05d-a, b, c; saved sessions (A05e) and AI next steps / insights (A05f) moved to Later | tracker only |
+| 2026-12-16 | A05d-a | Output section (`public/output.js`): each plain-English run kept as a card with table and chart, newest on top, empty note, count | commit `A05d-a`; DOM-tested with jsdom; all text set with textContent |

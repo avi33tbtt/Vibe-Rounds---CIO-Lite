@@ -39,9 +39,12 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Analytics tab
-- [ ] A05d (M) Output section: replicate `#outputSection` of the source app (`index.html`): each run's tables and charts kept on the page, with download and upload; split into S chunks before starting
+- [ ] A05d-b (S) Output section: Hide all charts, Hide all tables, per-run hide and remove, Clear output
+- [ ] A05d-c (S) Output section: Download output JSON and Upload output JSON
 
 ## Later
 Deferred: "do next" skips these until asked.
+- [ ] A05e (S) Output section: Save / Open saved session (needs a sessions table and routes). Left out of A05d on purpose
+- [ ] A05f (S) Output section: Suggest next steps and Insights on all output (AI). They need the analytics catalog, which Lite does not have
 - [ ] A02 (S) Connect to a FHIR server: server routes and host checks
 - [ ] A03 (S) Connect to a FHIR server: UI
