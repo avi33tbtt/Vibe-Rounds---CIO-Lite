@@ -33,7 +33,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Import tab (L, split)
-- [ ] T07e (S) `explorer.js`: encounters, procedures, allergies, timeline, patient detail
 - [ ] T07f (S) `import-send.js`: chunked send to database
 
 ### Finish

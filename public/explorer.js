@@ -207,3 +207,140 @@ function renderMedications(data, term) {
     html += '</tbody></table>';
     return html;
 }
+
+// Encounters, procedures, allergies, timeline and patient detail
+function renderEncounters(data, term) {
+    const enc = (data.sampleEncounters || []).filter(e =>
+        Object.values(e).some(v => String(v).toLowerCase().includes(term))
+    );
+    if (enc.length === 0) return '<p class="info" style="padding:10px;">No encounters available.</p>';
+    let html = '<table><thead><tr><th>Type</th><th>Description</th><th>Patient ID</th><th>Start Date</th></tr></thead><tbody>';
+    enc.forEach(e => {
+        html += `<tr><td>${escapeHtml(e.type || 'N/A')}</td>
+            <td>${escapeHtml(e.display || 'No description')}</td>
+            <td>${escapeHtml(e.patientId)}</td>
+            <td>${escapeHtml(e.startDate || 'N/A')}</td></tr>`;
+    });
+    html += '</tbody></table>';
+    return html;
+}
+
+function renderProcedures(data, term) {
+    const procs = (data.sampleProcedures || []).filter(p =>
+        Object.values(p).some(v => String(v).toLowerCase().includes(term))
+    );
+    if (procs.length === 0) return '<p class="info" style="padding:10px;">No procedures available.</p>';
+    let html = '<table><thead><tr><th>Code</th><th>Code System</th><th>Description</th><th>Patient ID</th><th>Performed Date</th></tr></thead><tbody>';
+    procs.forEach(p => {
+        html += `<tr><td><code>${escapeHtml(p.code)}</code></td>
+            <td>${escapeHtml(p.codeSystem)}</td>
+            <td>${escapeHtml(p.display)}</td>
+            <td>${escapeHtml(p.patientId)}</td>
+            <td>${escapeHtml(p.performedDate || 'N/A')}</td></tr>`;
+    });
+    html += '</tbody></table>';
+    return html;
+}
+
+function renderAllergies(data, term) {
+    const algs = (data.sampleAllergies || []).filter(a =>
+        Object.values(a).some(v => String(v).toLowerCase().includes(term))
+    );
+    if (algs.length === 0) return '<p class="info" style="padding:10px;">No allergies available.</p>';
+    let html = '<table><thead><tr><th>Code</th><th>Code System</th><th>Description</th><th>Reaction</th><th>Patient ID</th></tr></thead><tbody>';
+    algs.forEach(a => {
+        html += `<tr><td><code>${escapeHtml(a.code)}</code></td>
+            <td>${escapeHtml(a.codeSystem)}</td>
+            <td>${escapeHtml(a.display)}</td>
+            <td>${escapeHtml(a.reaction || 'Not specified')}</td>
+            <td>${escapeHtml(a.patientId)}</td></tr>`;
+    });
+    html += '</tbody></table>';
+    return html;
+}
+
+function renderTimeline(data, term) {
+    const patients = (data.samplePatients || []).filter(p =>
+        Object.values(p).some(v => String(v).toLowerCase().includes(term))
+    );
+    if (patients.length === 0) return '<p class="info" style="padding:10px;">No patients available to view timeline.</p>';
+    let html = '';
+    patients.forEach(p => {
+        const conditions = (data.sampleConditions || []).filter(c => c.patientId === p.id);
+        const obs = (data.sampleObservations || []).filter(o => o.patientId === p.id);
+        const meds = (data.sampleMedications || []).filter(m => m.patientId === p.id);
+        const encs = (data.sampleEncounters || []).filter(e => e.patientId === p.id);
+        const procs = (data.sampleProcedures || []).filter(pr => pr.patientId === p.id);
+        const algs = (data.sampleAllergies || []).filter(a => a.patientId === p.id);
+
+        const allEvents = [
+            ...conditions.map(c => ({ date: c.effectiveDate || 'Unknown', type: 'condition', label: `Condition: ${c.display} (${c.code}/${c.codeSystem})`, detail: c })),
+            ...obs.map(o => ({ date: o.effectiveDate || 'Unknown', type: 'observation', label: `Observation: ${o.display} (${o.code}/${o.codeSystem}) = ${o.value} ${o.unit || ''}`, detail: o })),
+            ...meds.map(m => ({ date: m.prescribedDate || 'Unknown', type: 'medication', label: `Medication: ${m.display} (${m.code}/${m.codeSystem})`, detail: m })),
+            ...encs.map(e => ({ date: e.startDate || 'Unknown', type: 'encounter', label: `Encounter: ${e.display || e.type}`, detail: e })),
+            ...procs.map(pr => ({ date: pr.performedDate || 'Unknown', type: 'procedure', label: `Procedure: ${pr.display} (${pr.code}/${pr.codeSystem})`, detail: pr })),
+            ...algs.map(a => ({ date: a.onsetDate || 'Unknown', type: 'allergy', label: `Allergy: ${a.display} (${a.code}/${a.codeSystem})`, detail: a }))
+        ].sort((a, b) => (a.date > b.date) ? 1 : (a.date < b.date) ? -1 : 0);
+
+        html += `<div style="margin-bottom:20px; border-left:3px solid #2196F3; padding-left:15px;">
+            <h4 style="margin:0 0 10px 0; color:#2196F3;">${escapeHtml(p.name)}${p.gender ? ' (' + escapeHtml(p.gender) + ')' : ''}</h4>
+            <div style="margin-bottom:8px;"><strong>Patient ID:</strong> ${escapeHtml(p.id)} ${p.birthDate ? ' | <strong>Birth Date:</strong> ' + escapeHtml(p.birthDate) : ''}</div>
+            <div style="margin-bottom:8px;"><strong>Conditions:</strong> ${conditions.length}</div>
+            <div style="margin-bottom:8px;"><strong>Observations:</strong> ${obs.length}</div>
+            <div style="margin-bottom:8px;"><strong>Medications:</strong> ${meds.length}</div>
+            <div style="margin-bottom:8px;"><strong>Encounters:</strong> ${encs.length}</div>
+            <div style="margin-bottom:8px;"><strong>Procedures:</strong> ${procs.length}</div>
+            <div style="margin-bottom:8px;"><strong>Allergies:</strong> ${algs.length}</div>
+            <div><strong>Clinical Timeline (${allEvents.length} events)</strong></div>
+            <ul style="margin:5px 0; padding-left:20px;">`;
+        allEvents.forEach(ev => {
+            html += `<li style="margin-bottom:4px;"><span style="color:#666; font-size:12px;">[${escapeHtml(ev.date)}]</span> ${escapeHtml(ev.label)}</li>`;
+        });
+        html += `</ul></div>`;
+    });
+    return html;
+}
+
+function showPatientDetail(patientId) {
+    if (!explorerState.data) return;
+    const data = explorerState.data;
+    const patients = data.samplePatients || [];
+    const patient = patients.find(p => p.id === patientId);
+    if (!patient) return;
+
+    const detailSection = document.getElementById('patientDetailSection');
+    const detailTitle = document.getElementById('patientDetailTitle');
+    const detailContent = document.getElementById('patientDetailContent');
+
+    detailTitle.textContent = `Patient Details: ${patient.name}`;
+    detailContent.innerHTML = `
+        <div style="display:flex; flex-wrap:wrap; gap:15px; margin-bottom:15px;">
+            <div style="flex:1; min-width:180px;"><strong>Patient ID:</strong><br>${escapeHtml(patient.id)}</div>
+            <div style="flex:1; min-width:180px;"><strong>Name:</strong><br>${escapeHtml(patient.name)}</div>
+            <div style="flex:1; min-width:180px;"><strong>Gender:</strong><br>${escapeHtml(patient.gender || 'Unknown')}</div>
+            <div style="flex:1; min-width:180px;"><strong>Birth Date:</strong><br>${escapeHtml(patient.birthDate || 'Unknown')}</div>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:15px; margin-bottom:15px;">
+            <div style="flex:1; min-width:180px;"><strong>Conditions:</strong><br>${(data.sampleConditions || []).filter(c => c.patientId === patient.id).length}</div>
+            <div style="flex:1; min-width:180px;"><strong>Observations:</strong><br>${(data.sampleObservations || []).filter(o => o.patientId === patient.id).length}</div>
+            <div style="flex:1; min-width:180px;"><strong>Medications:</strong><br>${(data.sampleMedications || []).filter(m => m.patientId === patient.id).length}</div>
+            <div style="flex:1; min-width:180px;"><strong>Encounters:</strong><br>${(data.sampleEncounters || []).filter(e => e.patientId === patient.id).length}</div>
+            <div style="flex:1; min-width:180px;"><strong>Procedures:</strong><br>${(data.sampleProcedures || []).filter(pr => pr.patientId === patient.id).length}</div>
+            <div style="flex:1; min-width:180px;"><strong>Allergies:</strong><br>${(data.sampleAllergies || []).filter(a => a.patientId === patient.id).length}</div>
+        </div>
+        <button type="button" id="viewTimelineBtn" class="btn-primary">View ${escapeHtml(patient.name)} in Timeline</button>
+    `;
+    document.getElementById('viewTimelineBtn').onclick = () => {
+        document.getElementById('explorerView').value = 'timeline';
+        document.getElementById('explorerSearch').value = String(patient.id);
+        renderExplorer();
+        detailSection.style.display = 'none';
+    };
+    detailSection.style.display = 'block';
+    // Scroll into view
+    detailSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function closePatientDetail() {
+    document.getElementById('patientDetailSection').style.display = 'none';
+}

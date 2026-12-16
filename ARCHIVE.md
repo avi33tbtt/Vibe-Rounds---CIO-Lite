@@ -24,3 +24,4 @@ Tasks move here from [TRACKER.md](TRACKER.md) when finished.
 | 2026-12-16 | T07b | `import-read.js`: read JSON, NDJSON, CSV; `processFhirData` | commit `T07b`; file names escaped |
 | 2026-12-16 | T07c | `import-results.js`: results, paging, download | commit `T07c`; all file values escaped |
 | 2026-12-16 | T07d | `explorer.js`: toolbar, patients, conditions, observations, medications | commit `T07d`; inline click handlers replaced |
+| 2026-12-16 | T07e | `explorer.js`: encounters, procedures, allergies, timeline, patient detail | commit `T07e`; gender escaped in timeline |
