@@ -8,6 +8,10 @@
   const say = (kind, text) => { status.className = 'status-output ' + kind; status.textContent = text; };
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
   const mode = () => $('cqMode').value;
+  // V3 / V5: the domains that get approved enrichment codes. Other modes send nothing.
+  const enriched = () => mode() === 'v3' || mode() === 'v5';
+  const enrich = () => (enriched() ? [...document.querySelectorAll('#cqEnrich input:checked')].map(i => i.value) : undefined);
+  const showEnrich = () => { $('cqEnrich').hidden = !enriched(); };
 
   async function api(url, body) {
     const r = await fetch(url, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -77,7 +81,7 @@
     say('info', wait);
     try {
       const messages = chatState.msgs.slice(-CHAT_MAX_SENT).concat([{ role: 'user', content: q }]);
-      const r = await api('/api/analytics/custom/chat', { messages, mode: mod, intent: kind });
+      const r = await api('/api/analytics/custom/chat', { messages, mode: mod, intent: kind, enrich: enrich() });
       pending.remove();
       if (kind === 'plan') {
         const pr = r.proposal ? { title: r.proposal.title, explanation: r.proposal.explanation || '', sql: r.proposal.sql, model: r.model } : null;
@@ -139,7 +143,7 @@
       chatState.msgs = chatState.log.map(forModel);
       chatState.id = chat.id; chatState.dirty = false;
       $('cqChatTitle').value = chat.title;
-      $('cqMode').value = chat.mode;
+      $('cqMode').value = chat.mode; showEnrich();
       $('cqChatLog').replaceChildren();
       chat.messages.forEach(m => draw({ role: m.role, text: m.content,
         proposal: m.proposal && { title: m.proposal.title, explanation: m.proposal.explanation || '', sql: m.proposal.sql, model: 'saved chat' } }));
@@ -152,9 +156,10 @@
   };
 
   const run = () => busy(async () => {
+    if (enriched() && !enrich().length) return say('error', 'Tick at least one domain for ' + mode().toUpperCase() + ', or use V2 / V4.');
     say('info', 'Running…');
     const population = $('cqBatch').value;
-    const result = await api('/api/analytics/custom/run', { sql: $('cqSql').value, mode: mode(), batchId: population, title, drilldown: $('cqDrill').checked });
+    const result = await api('/api/analytics/custom/run', { sql: $('cqSql').value, mode: mode(), batchId: population, title, drilldown: $('cqDrill').checked, enrich: enrich() });
     CioOutput.addRun(result, { scopeKey: population });
     say('success', result.rows.length + (result.rows.length === 1 ? ' row' : ' rows') + (result.truncated ? ' (only the first ' + result.rows.length + ' are kept)' : '') + '. Added to Output below.');
   });
@@ -174,7 +179,7 @@
   // Used by Saved queries: put a saved query in the editor, with its method
   window.CioQuery = { load(q) {
     title = q.title;
-    $('cqMode').value = q.mode;
+    $('cqMode').value = q.mode; showEnrich();
     $('cqSql').value = q.sql;
     $('cqExplain').textContent = 'Saved query: ' + q.title + '. Review it, then press Run query.';
     $('cqPanel').open = true;
@@ -190,5 +195,6 @@
   document.querySelectorAll('input[name=cqIntent]').forEach(r => r.addEventListener('change', intentChanged));
   intentChanged();
   $('cqRun').addEventListener('click', run);
-  $('cqMode').addEventListener('input', () => { $('cqSql').value = ''; $('cqExplain').textContent = ''; say('', ''); });
+  showEnrich();   // the browser may restore V3 / V5 after a reload
+  $('cqMode').addEventListener('input', () => { showEnrich(); $('cqSql').value = ''; $('cqExplain').textContent = ''; say('', ''); });
 })();

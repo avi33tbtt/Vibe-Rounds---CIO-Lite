@@ -223,8 +223,17 @@
       <summary>Ask in plain English</summary>
       <p class="an-muted">The AI model (see AI settings) writes a read-only query from your question. It gets the question, the table layout and demo codes, not patient records. Do not type patient identifiers into the question.</p>
       <div class="form-grid">
-        <label>Method<select id="cqMode"><option value="v1">V1 · Text</option><option value="v2" selected>V2 · Codes</option><option value="v4">V4 · Codes + time</option></select></label>
+        <label>Method<select id="cqMode"><option value="v1">V1 · Text</option><option value="v2" selected>V2 · Codes</option><option value="v3">V3 · V2 + enrichment</option><option value="v4">V4 · Codes + time</option><option value="v5">V5 · V4 + enrichment</option></select></label>
       </div>
+      <fieldset id="cqEnrich" class="btn-row" hidden>
+        <legend>Add approved enrichment codes to</legend>
+        <label class="check"><input type="checkbox" value="dx" checked> Conditions</label>
+        <label class="check"><input type="checkbox" value="rx"> Medications</label>
+        <label class="check"><input type="checkbox" value="ob"> Labs / vitals</label>
+        <label class="check"><input type="checkbox" value="pr"> Procedures</label>
+        <label class="check"><input type="checkbox" value="al"> Allergies</label>
+        <label class="check"><input type="checkbox" value="im"> Immunizations</label>
+      </fieldset>
       <div id="cqChatLog" class="chat-log" role="log" aria-live="polite" aria-label="Conversation with the query assistant"></div>
       <div id="cqIntent" role="radiogroup" aria-label="What the assistant should do" class="btn-row">
         <label class="check" title="The assistant writes one query for your question, ready to review and run"><input type="radio" name="cqIntent" value="query" checked> <strong>Run query</strong></label>

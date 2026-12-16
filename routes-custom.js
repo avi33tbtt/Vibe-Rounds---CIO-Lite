@@ -219,11 +219,14 @@ function register(app, readPoolOrGetter) {
       const clean = v => (v instanceof Date ? v.toISOString().slice(0, 10) : v);
       const cleanRow = row => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, clean(v)]));
       const rows = r.rows.slice(0, MAX_ROWS);
+      // records that took an approved code (domain names come from a fixed list)
+      let counts = null;
+      if (enrich.length) counts = (await client.query(`${scope.with} SELECT ${scope.enrich.map(d => `(SELECT count(*)::int FROM ${d} WHERE code_source = 'enriched') AS ${d}`).join(', ')}`)).rows[0];
       const drilldown = b.drilldown === true ? await drill(client, scope.with, c.sql, mode, rows, cleanRow) : null;
       return {
         ...(drilldown ? { drilldown } : {}),
         title: String(b.title || 'Custom analytic').slice(0, 80), mode, sql: c.sql,
-        scope: { patients: scope.patients, batches: scope.batches, asOf: scope.asOf, ...(enrich.length ? { enrich: { domains: scope.enrich } } : {}) },
+        scope: { patients: scope.patients, batches: scope.batches, asOf: scope.asOf, ...(enrich.length ? { enrich: { domains: scope.enrich, counts } } : {}) },
         columns: r.fields.map(f => f.name),
         rows: rows.map(cleanRow),
         truncated: r.rows.length > MAX_ROWS

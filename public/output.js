@@ -177,6 +177,7 @@
     a.append(head);
     const when = new Date(run.ranAt).toLocaleString();
     const parts = [run.mode.toUpperCase(), run.patients.toLocaleString() + ' patients', run.population, 'data as of ' + run.asOf, when];
+    if (run.enrich) parts.push(run.enrich);
     if (run.tag) parts.push(run.tag);
     a.append(el('p', parts.join(' · '), 'an-muted'));
     if (run.sql) {   // the query that gave this output
@@ -224,6 +225,10 @@
     $('outCount').textContent = runs.length ? '(' + runs.length + ' run' + (runs.length === 1 ? '' : 's') + ')' : '';
   }
 
+  // V3 / V5: how many records in the run's population took an approved code, per joined domain
+  const DOMAIN = { dx: 'conditions', rx: 'medications', ob: 'labs / vitals', pr: 'procedures', al: 'allergies', im: 'immunizations' };
+  const enrichText = e => (typeof e === 'string' ? e.slice(0, 300) : e && e.counts ? 'enriched records: ' + Object.entries(e.counts).map(([d, n]) => DOMAIN[d] + ' ' + n.toLocaleString()).join(', ') : '');
+
   // result is the reply of /api/analytics/custom/run
   function addRun(result, meta) {
     meta = meta || {};
@@ -232,7 +237,8 @@
       patients: result.scope.patients, population: result.scope.batches.join(', '), asOf: result.scope.asOf,
       columns: result.columns, rows: result.rows, truncated: !!result.truncated,
       drill: result.drilldown, scopeKey: meta.scopeKey,   // case IDs stay in the browser: they are not part of the output JSON
-      hide: { charts: hidden.charts, tables: hidden.tables }   // a new run follows the 'all' switches
+      hide: { charts: hidden.charts, tables: hidden.tables },   // a new run follows the 'all' switches
+      enrich: enrichText(result.scope.enrich)
     };
     run.el = card(run);
     apply(run);
@@ -249,7 +255,7 @@
 
   function download() {
     const data = { format: FORMAT, version: 1, exported_at: new Date().toISOString(), run_count: runs.length,
-      runs: runs.map(r => ({ n: r.n, title: r.title, ran_at: r.ranAt, mode: r.mode, sql: r.sql, patients: r.patients, population: r.population, as_of: r.asOf, columns: r.columns, rows: r.rows, truncated: r.truncated })) };
+      runs: runs.map(r => ({ n: r.n, title: r.title, ran_at: r.ranAt, mode: r.mode, sql: r.sql, patients: r.patients, population: r.population, as_of: r.asOf, enrich: r.enrich || undefined, columns: r.columns, rows: r.rows, truncated: r.truncated })) };
     saveFile('cio-lite-output-' + new Date().toISOString().slice(0, 10) + '.json', 'application/json', JSON.stringify(data));
     say('success', 'Downloaded ' + runs.length + ' run' + (runs.length === 1 ? '' : 's') + '.');
   }
@@ -260,8 +266,8 @@
     const columns = r.columns.map(c => str(c, 200));
     const rows = r.rows.filter(x => x && typeof x === 'object' && !Array.isArray(x)).slice(0, 10000);
     const patients = Number(r.patients), when = new Date(r.ran_at);
-    return { result: { title: str(r.title || 'Run', 200), mode: ['v1', 'v2', 'v4'].includes(r.mode) ? r.mode : 'v2', sql: typeof r.sql === 'string' ? r.sql.slice(0, 8000) : '', columns, rows, truncated: !!r.truncated,
-      scope: { patients: Number.isFinite(patients) ? patients : 0, batches: [str(r.population, 300)], asOf: str(r.as_of, 40) } },
+    return { result: { title: str(r.title || 'Run', 200), mode: ['v1', 'v2', 'v3', 'v4', 'v5'].includes(r.mode) ? r.mode : 'v2', sql: typeof r.sql === 'string' ? r.sql.slice(0, 8000) : '', columns, rows, truncated: !!r.truncated,
+      scope: { patients: Number.isFinite(patients) ? patients : 0, batches: [str(r.population, 300)], asOf: str(r.as_of, 40), enrich: str(r.enrich, 300) } },
       meta: { ranAt: isNaN(when) ? new Date().toISOString() : when.toISOString(), tag: 'uploaded', append: true } };
   }
 
