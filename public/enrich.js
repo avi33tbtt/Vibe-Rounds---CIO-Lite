@@ -1,5 +1,5 @@
 'use strict';
-// Code enrichment panel (C01e): load uncoded strings, propose codes, review them.
+// Code enrichment panel (C01e, C01f): load uncoded strings, propose codes, review them, reviewer versus AI agreement.
 // Follows #anEnrich of VibeRounds-Clinical-Analytics-App (index.html, commit 433ff95). Data text is only ever set with textContent.
 (function () {
   const $ = id => document.getElementById(id);
@@ -123,6 +123,41 @@
       await load(); say('success', r.approved + ' approved.');
     });
   };
-  $('enDomain').onchange = clear;
+  // ---- reviewer versus AI agreement (C01f)
+  const BAND = { 'ge_0.9': '90% or more', '0.7_0.9': '70% to under 90%', 'lt_0.7': 'under 70%', no_pick: 'the AI gave no code' };
+  const OUTCOME = { changed: 'changed the code', rejected: 'rejected the code', filled: 'AI had none; reviewer coded it' };
+  const pct = v => (v === null ? '–' : v + '%');
+  const grid = (heads, rows) => el('table', {}, el('tr', {}, ...heads.map(h => el('th', { textContent: h }))),
+    ...rows.map(r => el('tr', {}, ...r.map(v => el('td', { textContent: String(v) })))));
+  const note = text => el('p', { className: 'an-muted', textContent: text });
+
+  function drawAgreement(a) {
+    const t = a.totals, x = a.excluded;
+    const left = 'Not counted: ' + num(x.bulk_approved) + ' bulk-approved, ' + num(x.awaiting_review) + ' waiting for review' +
+      (x.pick_not_recorded ? ', ' + num(x.pick_not_recorded) + ' decided without a recorded AI pick' : '') + '.';
+    if (!t.reviewed) return $('enAgree').replaceChildren(note('No AI proposal has been decided one by one yet' + (a.domain === 'all' ? '. ' : ' in this domain. ') + left));
+    const parts = [
+      el('p', { textContent: pct(t.agreement_pct) + ' agreement over ' + num(t.reviewed) + (t.reviewed === 1 ? ' string' : ' strings') + ' decided one by one: ' + num(t.agree) + ' kept, ' + num(t.both_none) +
+        ' left uncoded by both, ' + num(t.changed) + ' changed, ' + num(t.rejected) + ' rejected, ' + num(t.filled) + ' coded by the reviewer. ' + num(t.assertion_changed) + ' had the assertion changed.' }),
+      grid(['AI confidence', 'Reviewed', 'Agreed', 'Changed', 'Rejected', 'Coded by reviewer', 'Agreement'],
+        a.by_confidence.filter(b => b.reviewed).map(b => [BAND[b.band], b.reviewed, b.agreed, b.changed, b.rejected, b.filled, pct(b.agreement_pct)]))
+    ];
+    if (a.by_domain.length > 1) parts.push(grid(['Domain', 'Reviewed', 'Agreed', 'Agreement'],
+      a.by_domain.map(d => [$('enDomain').querySelector('[value="' + d.domain + '"]').text, d.reviewed, d.agreed, pct(d.agreement_pct)])));
+    if (a.disagreements.length) parts.push(el('details', {}, el('summary', { textContent: 'Differences (' + a.disagreements.length + ' shown), most confident AI picks first' }),
+      grid(['String', 'Outcome', 'AI chose', 'Reviewer'], a.disagreements.map(r => [r.text_key, OUTCOME[r.outcome],
+        r.llm_code ? (r.llm_display || '') + ' · ' + r.llm_code : '–', r.outcome === 'rejected' ? 'no code' : (r.final_display || '') + ' · ' + (r.final_code || '')]))));
+    parts.push(note(left + ' A high rate on a small sample is a weak guide.'));
+    $('enAgree').replaceChildren(...parts);
+  }
+  const agreement = domain => run('Loading the agreement report', async () => {
+    $('enAgree').replaceChildren();
+    drawAgreement(await api('GET', '/api/enrichment/agreement?' + new URLSearchParams({ domain, list: '50' })));
+    say('', '');
+  });
+  $('enAgreeBtn').onclick = () => agreement($('enDomain').value);
+  $('enAgreeAll').onclick = () => agreement('all');
+
+  $('enDomain').onchange = () => { $('enAgree').replaceChildren(); clear(); };
   document.addEventListener('population-changed', clear);
 })();
