@@ -41,9 +41,19 @@ public/          login.html, index.html, styles.css, app.js, database.js,
 The source keeps most of this in two very large files. Splitting them keeps each task small.
 
 ## Left out of Lite
-Audit log, analytics, cohorts, dashboard, research, patterns, reference ranges, marketplace, case-file check, EHR connector, terminology loading, FHIR connector token, saved sessions, read-only database role (nothing here runs user-written SQL).
+Audit log, the analytics catalog, cohorts, dashboard, research, patterns, reference ranges, marketplace, case-file check, EHR connector, terminology loading, FHIR connector token, saved sessions, read-only database role.
 
 Things the source code touches that must be removed while copying: `audit` calls (pass `null`), `sanitizeBatchId` and reserved-batch helpers (copy only what import needs), case-file and marketplace markup.
+
+## Analytics tab (added after the first four parts)
+Only these four, from the same source commit:
+
+| Part | Source | Notes |
+|---|---|---|
+| Generate synthetic data | `synthetic.js`, `synthetic-insurance.js`, terminology block of `knowledge.js`, `/api/synthetic/generate` | ABDM format and disease modules left out |
+| Connect to a FHIR server | `knowledge.js` `fhirConnect`, its `index.html` section | Keep the host checks; needs the import password |
+| AI settings | `index.html` around line 2934 and 7558, its routes | OpenRouter key stays on the server or in the request, never in the database |
+| Custom analytics in plain English | `analytics.js` custom analytic section, `index.html` around lines 3042 and 8448 | Runs AI-written SQL: must keep the SQL guard and the read-only database connection |
 
 ## Settings (`.env`)
 `PORT`, `DATABASE_URL` or `DB_USER` / `DB_HOST` / `DB_NAME` / `DB_PASSWORD` / `DB_PORT`, `DB_SSL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (12+ characters), `IMPORT_PASSWORD`, `SESSION_HOURS`, `HOST`, `COHORT_ALLOWED_HOSTS`, `IMPORT_MAX_BYTES`.
