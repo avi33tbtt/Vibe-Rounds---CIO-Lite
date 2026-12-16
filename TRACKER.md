@@ -33,7 +33,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Import tab (L, split)
-- [ ] T07b (S) `import-read.js`: read JSON, NDJSON, CSV; `processFhirData`
 - [ ] T07c (S) `import-results.js`: results, paging, download
 - [ ] T07d (S) `explorer.js`: toolbar, patients, conditions, observations, medications
 - [ ] T07e (S) `explorer.js`: encounters, procedures, allergies, timeline, patient detail
