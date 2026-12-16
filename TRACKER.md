@@ -36,4 +36,4 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Finish
-- [ ] T09 (S) README: local run and deploy settings
+All done, see [ARCHIVE.md](ARCHIVE.md).

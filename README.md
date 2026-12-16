@@ -2,6 +2,47 @@
 
 Sign-in, database setup and FHIR data import, taken from [VibeRounds-Clinical-Analytics-App](https://github.com/avi33tbtt/VibeRounds-Clinical-Analytics-App).
 
-Status: in progress, not runnable yet. See [PLAN.md](PLAN.md), [TRACKER.md](TRACKER.md) and [ARCHIVE.md](ARCHIVE.md).
-
 Prototype only, not for clinical use. Use synthetic data, or data that is consented, de-identified and ethically approved.
+
+## Run locally
+
+Needs Node 18+ and PostgreSQL.
+
+```sh
+npm install
+cp .env.example .env   # then edit it
+npm start
+```
+
+Open http://localhost:3001 and sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`. On the **Database** tab, click **Initialize database**. On the **Import data** tab, tick the confirmation, choose files, click **Extract and normalize**, then **Import to Database**. Initializing and importing ask for `IMPORT_PASSWORD`.
+
+## Settings (`.env`)
+
+| Name | Meaning |
+|---|---|
+| `PORT` | Web port (default 3001) |
+| `DATABASE_URL` | PostgreSQL connection string. If set, the `DB_*` values are ignored |
+| `DB_USER`, `DB_HOST`, `DB_NAME`, `DB_PASSWORD`, `DB_PORT` | Separate connection values (`DB_PORT` defaults to 5433; PostgreSQL usually uses 5432) |
+| `DB_SSL` | `true` to use TLS, `false` to turn it off. With `DATABASE_URL`, a `.render.com` host uses TLS by default |
+| `DB_SSL_CA` | Extra certificate authority (PEM text or file path) |
+| `DB_SSL_INSECURE` | `true` skips the certificate check. Avoid |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | First administrator, created at start-up. Password needs 12+ characters |
+| `IMPORT_PASSWORD` | Required to initialize or import. Without it both are refused |
+| `SESSION_HOURS` | How long a sign-in lasts |
+| `HOST` | Listen address. Default is this machine only, or all interfaces on Render |
+| `COHORT_ALLOWED_HOSTS` | Comma-separated host names the app answers to |
+| `IMPORT_MAX_BYTES` | Largest import request (default `512mb`) |
+| `JSON_MAX_BYTES` | Largest other request (default `1mb`) |
+
+## Deploy (Render)
+
+1. Create a PostgreSQL database and a Web Service from this repository.
+2. Build command `npm install`, start command `npm start`.
+3. Set `DATABASE_URL` (the database's internal URL), `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `IMPORT_PASSWORD`. Render sets `PORT`.
+4. For a custom domain, add it to `COHORT_ALLOWED_HOSTS`.
+
+## Imports
+
+Each batch name gets its own tables, for example `fhir_patient_<batch>`. A batch name needs 1 to 30 letters or digits after other characters become `_`. Importing the same batch again updates matching resources.
+
+Plan and history: [PLAN.md](PLAN.md), [TRACKER.md](TRACKER.md), [ARCHIVE.md](ARCHIVE.md).
