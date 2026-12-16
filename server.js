@@ -5,6 +5,7 @@ const express = require('express');
 const { createPool, describeTarget } = require('./db');
 const { securityHeaders, jsonParser, listenHost } = require('./http');
 const auth = require('./auth');
+const dbRoutes = require('./routes-db');
 
 const app = express();
 const port = parseInt(process.env.PORT || '3001', 10);   // Render sets PORT
@@ -20,7 +21,8 @@ const signIn = auth.setup(app, () => pool);   // gate, /login, /api/auth/*
 // (T06a) import password gate
 app.use(jsonParser());
 
-// (T05, T06) API routes
+dbRoutes.register(app, pool);
+// (T06) import API routes
 
 app.use(express.static(path.join(__dirname, 'public')));
 
