@@ -1,5 +1,5 @@
 'use strict';
-// Code enrichment (V3 / V5): codes for records that have text but no source code: coverage report (C01a), candidate codes (C01b), AI proposals (C01c).
+// Code enrichment (V3 / V5): codes for records that have text but no source code: coverage report (C01a), candidate codes (C01b), AI proposals (C01c), review routes (C01d, review.js).
 // Taken from VibeRounds-Clinical-Analytics-App (analytics.js enrichmentCoverage and text keys, commit 433ff95). Cohorts are left out.
 //
 //   GET /api/enrichment/coverage?domain=dx|rx|ob|pr|al|im[&population=][&only=uncoded|all][&limit=200][&offset=0]
@@ -18,6 +18,7 @@ const { buildScope } = require('./custom-views');
 const candidates = require('./candidates');
 const llm = require('./llm');
 const proposals = require('./propose');
+const reviews = require('./review');
 
 // ---- text keys: ONE normalisation, to be shared by the coverage report and the V3 / V5 join ----
 // text_key = lower-case, trimmed, runs of white space collapsed to one space, at most 500 characters; empty becomes NULL.
@@ -107,6 +108,9 @@ function register(app, readPoolOrGetter, pool) {
       res.status(e.status || 500).json({ success: false, error: e.status ? e.message : 'Proposing codes failed' });
     }
   });
+
+  // Review decisions and the agreement report use the main connection (they write, or read only code_enrichment)
+  reviews.register(app, pool);
 
   app.get('/api/enrichment/coverage', async (req, res) => {
     res.set('Cache-Control', 'no-store');
