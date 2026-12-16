@@ -21,7 +21,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Login (L, split)
-- [ ] T03a (S) `auth.js`: password hashing, cookies, throttle, users and sessions store
 - [ ] T03b (S) `auth.js`: gate, `/api/auth/login`, `logout`, `me`, `change-password`
 - [ ] T03c (S) First admin from env, wire into `server.js`, `public/login.html`
 
