@@ -3,6 +3,9 @@
 const crypto = require('crypto');
 const { normPath } = require('./auth');
 const { insuranceTablesSql } = require('./schema');
+const { from: copyFrom } = require('pg-copy-streams');
+const { pipeline } = require('stream/promises');
+const { Readable } = require('stream');
 
 // Routes that write data. They need the data:import permission (sign-in gate) AND the import password.
 const GATED = new Set(['/api/import-fhir', '/api/init-schema']);
@@ -32,6 +35,23 @@ function passwordGate(env = process.env) {
 
 const MAX_SUFFIX = 30;
 const sanitizeBatchId = id => id.replace(/[^a-zA-Z0-9]/g, '_').replace(/^_+|_+$/g, '');
+const stripRef = (r) => (typeof r === 'string' && r) ? r.replace(/^urn:uuid:/, '').replace(/^Patient\//, '') : null;
+const cleanStr = (v) => (v === undefined || v === null) ? null : String(v).replace(/\u0000/g, '');
+const safeDate = (v) => {
+  if (!v) return null;
+  const m = String(v).match(/^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?/);
+  if (!m) return null;
+  const mm = m[2] || '01', dd = m[3] || '01';
+  return (+mm >= 1 && +mm <= 12 && +dd >= 1 && +dd <= 31) ? `${m[1]}-${mm}-${dd}` : null;
+};
+const safeTs = (v) => {
+  if (!v) return null;
+  const d = safeDate(v); if (!d) return null;
+  const t = String(v).match(/T(\d{2}:\d{2}(?::\d{2})?)/);
+  return t ? `${d} ${t[1]}` : d;
+};
+const safeNum = (v) => { if (v === null || v === undefined || v === '') return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
+const safeJson = (o) => JSON.stringify(o).replace(/\\u0000/g, '');
 
 function register(app, pool) {
   // The body limit is IMPORT_MAX_BYTES (default 512 MB; the client sends small chunks), set in http.js
@@ -209,9 +229,152 @@ function register(app, pool) {
     await client.query(`CREATE TABLE IF NOT EXISTS fhir_organization_${batchSuffix} (
       id SERIAL PRIMARY KEY, fhir_resource_id VARCHAR(255) UNIQUE NOT NULL, name TEXT, city VARCHAR(255),
       state VARCHAR(50), zip VARCHAR(20), phone VARCHAR(50), json_content JSONB, ingestion_batch_id VARCHAR(255))`);
+    let importedCounts = {
+      patients: 0,
+      conditions: 0,
+      observations: 0,
+      medications: 0,
+      encounters: 0,
+      procedures: 0,
+      immunizations: 0,
+      allergies: 0,
+      coverages: 0,
+      claims: 0,
+      organizations: 0,
+      skipped: 0
+    };
+    const skippedErrors = [];
+    const DEFS = {
+      patient:      { tbl: 'fhir_patient',      ts: true,  cols: ['fhir_resource_id','fhir_resource_type','patient_id','gender','birth_date','address','json_content','ingestion_batch_id'], upd: ['gender','birth_date','address','json_content','ingestion_batch_id'] },
+      diagnosis:    { tbl: 'fhir_diagnosis',    ts: true,  cols: ['fhir_resource_id','fhir_resource_type','patient_id','code','code_system','onset_date','json_content','ingestion_batch_id'], upd: ['patient_id','code','code_system','onset_date','json_content','ingestion_batch_id'] },
+      observation:  { tbl: 'fhir_observation',  ts: true,  cols: ['fhir_resource_id','fhir_resource_type','patient_id','code','code_system','value','unit','effective_date','json_content','ingestion_batch_id'], upd: ['patient_id','code','code_system','value','unit','effective_date','json_content','ingestion_batch_id'] },
+      encounter:    { tbl: 'fhir_encounter',    ts: true,  cols: ['fhir_resource_id','fhir_resource_type','patient_id','encounter_type','start_date','end_date','json_content','ingestion_batch_id'], upd: ['patient_id','encounter_type','start_date','end_date','json_content','ingestion_batch_id'] },
+    };
+    const upsertSet = (d) => d.upd.map(c => `${c} = EXCLUDED.${c}`).join(', ') + (d.ts ? ', imported_at = NOW()' : '');
+    // Single-row upsert (safe mode)
+    const insertSql = (d) => `INSERT INTO ${d.tbl}_${batchSuffix} (${d.cols.join(', ')}${d.ts ? ', imported_at' : ''})
+      VALUES (${d.cols.map((_, i) => '$' + (i + 1)).join(', ')}${d.ts ? ', NOW()' : ''})
+      ON CONFLICT (fhir_resource_id) DO UPDATE SET ${upsertSet(d)}`;
+    // CSV field for COPY: NULL = unquoted empty, everything else quoted
+    const csvField = (v) => (v === null || v === undefined) ? '' : '"' + String(v).replace(/"/g, '""') + '"';
+    // Bulk path: COPY rows into a temp staging table, then one set-based upsert into the real table
+    const bulkLoad = async (key, rows) => {
+      const d = DEFS[key];
+      const stg = `stg_${key}`;
+      await client.query(`DROP TABLE IF EXISTS ${stg}`);
+      await client.query(`CREATE TEMP TABLE ${stg} ON COMMIT DROP AS SELECT ${d.cols.join(', ')} FROM ${d.tbl}_${batchSuffix} WITH NO DATA`);
+      const copyStream = client.query(copyFrom(`COPY ${stg} (${d.cols.join(', ')}) FROM STDIN WITH (FORMAT csv)`));
+      function* chunks() {
+        const PER = 2000;
+        for (let i = 0; i < rows.length; i += PER) {
+          yield rows.slice(i, i + PER).map(r => r.map(csvField).join(',')).join('\n') + '\n';
+        }
+      }
+      await pipeline(Readable.from(chunks()), copyStream);
+      // DISTINCT ON keeps the last occurrence of a duplicated resource id (matches row-by-row upsert semantics)
+      await client.query(`INSERT INTO ${d.tbl}_${batchSuffix} (${d.cols.join(', ')}${d.ts ? ', imported_at' : ''})
+        SELECT DISTINCT ON (fhir_resource_id) ${d.cols.join(', ')}${d.ts ? ', NOW()' : ''} FROM ${stg}
+        ORDER BY fhir_resource_id, ctid DESC
+        ON CONFLICT (fhir_resource_id) DO UPDATE SET ${upsertSet(d)}`);
+      await client.query(`DROP TABLE ${stg}`);
+    };
+
+    // Fast mode (COPY, no per-row work in the DB) first; if anything fails, the chunk is rolled back
+    // and replayed in safe mode where each resource gets its own savepoint and bad ones are skipped.
+    const runAll = async (safe) => {
+    for (const k of Object.keys(importedCounts)) importedCounts[k] = 0;
+    skippedErrors.length = 0;
+    const buf = {};
+    for (const k of Object.keys(DEFS)) buf[k] = [];
+    const emit = async (key, vals) => {
+      if (safe) await client.query(insertSql(DEFS[key]), vals);
+      else buf[key].push(vals);
+    };
+    for (const entry of bundle.entry) {
+      const resource = entry.resource;
+      if (!resource || !resource.resourceType) continue;
+      
+      const resourceType = resource.resourceType;
+      const resourceId = cleanStr(resource.id) || `unknown_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      
+      // Store the full JSON for reference
+      const jsonContent = safeJson(resource);
+      
+      if (safe) await client.query('SAVEPOINT res_sp');
+      try {
+      switch (resourceType) {
+        case 'Patient': {
+          const gender = resource.gender || 'unknown';
+          const birthDate = safeDate(resource.birthDate);
+          const address = resource.address ? JSON.stringify(resource.address[0]) : null;
+          await emit('patient', [resourceId, resourceType, resourceId, gender, birthDate, address, jsonContent, importBatchId]);
+          importedCounts.patients++;
+          break;
+        }
+        case 'Condition': {
+          const patientId = stripRef(resource.subject?.reference) || stripRef(resource.patient?.reference) || 'unknown';
+          const code = resource.code?.coding?.[0]?.code || null;
+          const codeSystem = resource.code?.coding?.[0]?.system || null;
+          const onsetDate = safeTs(resource.onsetDateTime || resource.recordedDate);
+          await emit('diagnosis', [resourceId, resourceType, patientId, code, codeSystem, onsetDate, jsonContent, importBatchId]);
+          importedCounts.conditions++;
+          break;
+        }
+        case 'Observation': {
+          const patientId = stripRef(resource.subject?.reference) || stripRef(resource.patient?.reference) || 'unknown';
+          const code = resource.code?.coding?.[0]?.code || null;
+          const codeSystem = resource.code?.coding?.[0]?.system || null;
+          const value = safeNum(resource.valueQuantity?.value ?? resource.valueInteger ?? resource.valueString);
+          const unit = resource.valueQuantity?.unit || null;
+          const effectiveDate = safeTs(resource.effectiveDateTime || resource.issued);
+          await emit('observation', [resourceId, resourceType, patientId, code, codeSystem, value, unit, effectiveDate, jsonContent, importBatchId]);
+          importedCounts.observations++;
+          break;
+        }
+        case 'Encounter': {
+          const patientId = stripRef(resource.subject?.reference) || stripRef(resource.patient?.reference) || 'unknown';
+          const encounterType = resource.class?.code || null;
+          const startDate = safeTs(resource.period?.start);
+          const endDate = safeTs(resource.period?.end);
+          await emit('encounter', [resourceId, resourceType, patientId, encounterType, startDate, endDate, jsonContent, importBatchId]);
+          importedCounts.encounters++;
+          break;
+        }
+      }
+      if (safe) await client.query('RELEASE SAVEPOINT res_sp');
+      } catch (rowErr) {
+        if (!safe) throw rowErr;
+        await client.query('ROLLBACK TO SAVEPOINT res_sp');
+        importedCounts.skipped++;
+        if (skippedErrors.length < 5) skippedErrors.push(`${resourceType}/${resourceId}: ${rowErr.message}`);
+      }
+    }
+    if (!safe) {
+      for (const key of Object.keys(DEFS)) {
+        if (buf[key].length) await bulkLoad(key, buf[key]);
+      }
+    }
+    };
+    await client.query('SAVEPOINT chunk_sp');
+    try {
+      await runAll(false);
+      await client.query('RELEASE SAVEPOINT chunk_sp');
+    } catch (fastErr) {
+      console.warn('Fast import failed, replaying chunk in safe mode:', fastErr.message);
+      await client.query('ROLLBACK TO SAVEPOINT chunk_sp');
+      await runAll(true);
+    }
 
       await client.query('COMMIT');
-      res.json({ success: true, batchId: importBatchId, batchSuffix, tables: tableTypes.map(t => t.name.replace('fhir_', '')).concat('coverage', 'eob') });
+      res.json({
+        success: true,
+        batchId: importBatchId,
+        batchSuffix,
+        tables: tableTypes.map(t => t.name.replace('fhir_', '')).concat('coverage', 'eob'),
+        imported: importedCounts,
+        skippedSamples: skippedErrors,
+        message: `Successfully imported FHIR data batch ${importBatchId} into batch-specific tables`
+      });
     } catch (err) {
       if (client) await client.query('ROLLBACK').catch(() => {});
       console.error('Import error:', err.message || err.code);

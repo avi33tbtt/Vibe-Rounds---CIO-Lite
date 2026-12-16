@@ -17,3 +17,4 @@ Tasks move here from [TRACKER.md](TRACKER.md) when finished.
 | 2026-12-16 | T05c | Database tab markup and `database.js`: buttons, connected card | commit `T05c`; browser-tested with PostgreSQL 16 |
 | 2026-12-16 | T06a | `routes-import.js`: import password gate, browser password prompt (`data:import` permission was done in T03b) | commit `T06a`; browser-tested |
 | 2026-12-16 | T06b | `/api/import-fhir`: request checks, batch ID, per-batch table creation | commit `T06b`; tested on PostgreSQL 16; batch name limited to 30 characters |
+| 2026-12-16 | T06c | `/api/import-fhir`: patient, encounter, observation, diagnosis rows | commit `T06c`; tested on PostgreSQL 16 |
