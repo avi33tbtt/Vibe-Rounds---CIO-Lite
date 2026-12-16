@@ -53,3 +53,17 @@ th{background:var(--tint);color:var(--muted);font-size:12px}
 @media(max-width:700px){:root{--side:12px}.tab-content{padding:18px 12px}.branding{gap:8px}#whoami,.conn-pill span,.site-link{display:none}}
 
 summary{cursor:pointer;font-weight:600;margin-bottom:4px}
+
+/* Import data tab */
+.data-notice{border:1px solid #e0b252;border-left-width:5px;background:#fff8e6;color:#4a3500;border-radius:var(--r-md);padding:12px 14px;margin:0 0 16px}
+.data-notice .dn-title{display:block;font-size:15px;margin-bottom:4px}
+.data-notice ul{margin:6px 0 8px 18px;padding:0}
+.data-notice label{display:flex;gap:8px;align-items:flex-start;font-weight:600;cursor:pointer;margin-top:6px}
+#progressBar{height:8px;width:0;background:var(--accent);border-radius:4px;margin:6px 0;white-space:nowrap}
+#progressDetails{display:block;padding-top:10px;font-size:12.5px;color:var(--muted)}
+.preprocess-summary{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}
+.summary-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:10px 14px;min-width:120px}
+.summary-card h4{margin:0 0 4px;font-size:13px;color:var(--ink-2)}
+.summary-card .value{font-size:20px;font-weight:600}
+#preprocessOutput table{margin-bottom:20px}
+.explorer-content tr[data-patient]{cursor:pointer}

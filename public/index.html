@@ -37,6 +37,100 @@
   </section>
   <section class="tab-panel" id="tab4">
     <div class="page-head"><h2>Import data</h2></div>
+        <div class="data-notice" role="note" id="dataNotice">
+            <strong class="dn-title">Import only consented, de-identified, ethically approved data</strong>
+            Only upload data that meets all three conditions:
+            <ul>
+                <li><b>Consented</b>: patients (or the data custodian, under a valid waiver) have agreed to this research use.</li>
+                <li><b>De-identified</b>: no names, contact details, record or national ID numbers, exact addresses, or other direct identifiers.</li>
+                <li><b>Ethically approved</b>: an ethics committee / IRB (or equivalent) has approved this project and its data source.</li>
+            </ul>
+            Do not upload identifiable patient records. Synthetic data is always fine.
+            <label><input type="checkbox" id="dataAttest"> I confirm the data I am importing meets these conditions.</label>
+        </div>
+        <p>Upload FHIR files (JSON Bundle, NDJSON, or CSV) to extract structured data with standardized codes. The preprocessing extracts patient demographics, conditions, observations, and medications with their standardized codes (SNOMED CT, LOINC, RxNorm, ICD-10). Check the results, then import the data into the database.</p>
+        
+        <!-- File Selection Input -->
+        <div style="margin-bottom:15px;">
+            <input type="file" id="fileInput" accept=".json,.ndjson,.csv" multiple webkitdirectory directory />
+            <span style="color:#666; font-size:14px;">(Hold Ctrl/Cmd to select multiple files, or select a whole folder)</span>
+        </div>
+        <div style="margin-bottom:10px;">
+            <button id="processBtn" class="btn-primary" disabled title="Tick the confirmation in the notice above first">Extract and normalize</button>
+        </div>
+        
+        <!-- File Selection Info -->
+        <div id="fileSelectionInfo" style="display:none; padding:10px; background:#f0f0f0; border-radius:4px; margin-bottom:10px;">
+            <div id="fileSelectionDetails"></div>
+        </div>
+        
+        <div id="processingProgress" style="display: none;">
+            <div id="processingStatus">Processing...</div>
+            <div id="progressBar"><div id="progressDetails">0%</div></div>
+        </div>
+        
+        <!-- Processing Results & Patient Data Explorer (moved from tab3) -->
+        <div id="preprocessResultsContainer" style="display:none; margin-top:20px;">
+            <div class="preprocess-section" style="margin-top:20px;">
+                <h3>Processing Results</h3>
+                <div id="preprocessOutput" style="max-height:400px; overflow:auto; border:1px solid #ddd; border-radius:4px; background:#fafafa; padding:15px;"></div>
+                
+                <!-- Pagination for processing output -->
+                <div id="preprocessPagination" style="margin-top:15px; display:flex; justify-content:center; gap:5px; align-items:center;">
+                    <button id="prevPageBtn" class="btn-secondary" style="padding:5px 10px; display:none;">← Previous</button>
+                    <span id="pageInfo" style="color:#666; font-size:13px;"></span>
+                    <button id="nextPageBtn" class="btn-secondary" style="padding:5px 10px; display:none;">Next →</button>
+                </div>
+                
+                <button id="downloadBtn" class="btn-secondary" style="display: none; margin-top:15px;">Download Results</button>
+            </div>
+            
+            <!-- Patient Data Explorer Section -->
+            <div id="dataExplorerSection" style="display:none; margin-top:20px;">
+                <h3>Patient Data Explorer</h3>
+                <p>Explore the extracted patient data across all resource types. Click on a patient to see their complete clinical timeline.</p>
+                
+                <!-- Explorer Toolbar -->
+                <div class="explorer-toolbar" style="margin-bottom:15px; padding:10px; background:#f5f5f5; border-radius:4px;">
+                    <div class="toolbar-row" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+                        <label style="font-weight:bold;">View:</label>
+                        <select id="explorerView" style="padding:6px; border:1px solid #ccc; border-radius:4px;">
+                            <option value="patients">Patients</option>
+                            <option value="conditions">Conditions</option>
+                            <option value="observations">Observations</option>
+                            <option value="medications">Medications</option>
+                            <option value="encounters">Encounters</option>
+                            <option value="procedures">Procedures</option>
+                            <option value="allergies">Allergies</option>
+                            <option value="timeline">Patient Timeline</option>
+                        </select>
+                        <input type="text" id="explorerSearch" placeholder="Search..." style="padding:6px; border:1px solid #ccc; border-radius:4px; flex:1; min-width:200px;">
+                        <span id="explorerCount" style="color:#666; font-size:13px;"></span>
+                    </div>
+                </div>
+                
+                <!-- Explorer Content -->
+                <div id="explorerContent" class="explorer-content" style="max-height:500px; overflow:auto; border:1px solid #ddd; border-radius:4px; background:white;">
+                    <!-- Dynamically populated -->
+                </div>
+                
+                <!-- Patient Detail Modal Area -->
+                <div id="patientDetailSection" style="display:none; margin-top:15px; padding:15px; border:1px solid #ddd; border-radius:4px; background:#fafafa;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                        <h4 id="patientDetailTitle">Patient Details</h4>
+                        <button id="closePatientDetailBtn" style="background:#f44336; color:white; border:none; padding:6px 12px; border-radius:4px; cursor:pointer;">Close</button>
+                    </div>
+                    <div id="patientDetailContent"></div>
+                </div>
+                
+                <!-- Action Buttons -->
+                <div class="action-buttons" style="margin-top:20px; display:flex; gap:10px; flex-wrap:wrap;">
+                    <button id="downloadBtn2" class="download-btn" style="display:none;">Download Summary JSON</button>
+                    <button id="importToDbBtn" class="download-btn" style="display:none; background-color:#ff9800;">Import to Database</button>
+                    <button id="exploreDataBtn" class="download-btn" style="display:none; background-color:#9c27b0;">Explore Data</button>
+                </div>
+            </div>
+        </div>
   </section>
 </main>
 <script src="/app.js"></script>

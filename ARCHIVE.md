@@ -20,3 +20,4 @@ Tasks move here from [TRACKER.md](TRACKER.md) when finished.
 | 2026-12-16 | T06c | `/api/import-fhir`: patient, encounter, observation, diagnosis rows | commit `T06c`; tested on PostgreSQL 16 |
 | 2026-12-16 | T06d | `/api/import-fhir`: procedure, immunization, medication, allergy rows | commit `T06d`; tested; urn:uuid allergy patient references are now stripped like the others |
 | 2026-12-16 | T06e | `/api/import-fhir`: coverage and EOB (`insurance-rows.js`), commit, response counts | commit `T06e`; tested on PostgreSQL 16 |
+| 2026-12-16 | T07a | Markup: consent notice, file picker, progress, results area | commit `T07a`; case-file and marketplace blocks left out |
