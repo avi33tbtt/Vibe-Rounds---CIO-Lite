@@ -21,8 +21,7 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Login (L, split)
-- [ ] T03b (S) `auth.js`: gate, `/api/auth/login`, `logout`, `me`, `change-password`
-- [ ] T03c (S) First admin from env, wire into `server.js`, `public/login.html`
+- [ ] T03c (S) First admin from env, wire into `server.js`, `public/login.html`; turn on `case sensitive routing` and `strict routing`
 
 ### Header (M, split)
 - [ ] T04a (S) `public/index.html` shell and `styles.css`: header, Database and Import data tabs, tab switching
@@ -34,7 +33,7 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 - [ ] T05c (S) Database tab markup and `database.js`: buttons, connected card
 
 ### Import API (L, split)
-- [ ] T06a (S) `routes-import.js`: import password gate and `data:import` permission
+- [ ] T06a (S) `routes-import.js`: import password gate and `data:import` permission; match the path with `normPath`
 - [ ] T06b (S) `/api/import-fhir`: request checks, batch ID, per-batch table creation
 - [ ] T06c (S) `/api/import-fhir`: patient, encounter, observation, diagnosis rows
 - [ ] T06d (S) `/api/import-fhir`: procedure, immunization, medication, allergy rows

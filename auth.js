@@ -1,7 +1,8 @@
 'use strict';
 // Sign-in: roles, password hashing, session cookie, failed-login throttle, users and sessions storage.
-// Taken from VibeRounds-Clinical-Analytics-App (security.js). The gate and /api/auth/* routes come next (T03b).
+// Taken from VibeRounds-Clinical-Analytics-App (security.js). Also the sign-in gate and /api/auth/* routes.
 const crypto = require('crypto');
+const path = require('path');
 const scrypt = require('util').promisify(crypto.scrypt);
 
 const ROLES = {
@@ -123,4 +124,122 @@ function pgStore(getPool) {
   };
 }
 
-module.exports = { ROLES, DEFAULT_ROLE, COOKIE, can, permissionsOf, hashPassword, verifyPassword, passwordProblem, normEmail, validEmail, sha256hex, newToken, parseCookies, setSessionCookie, clearSessionCookie, makeThrottle, pgStore };
+// Path as the router may see it: lower case, no trailing slash
+const normPath = p => p.toLowerCase().replace(/\/+$/, '') || '/';
+const requiredPermission = (method, p) => (method === 'POST' && /^\/api\/(import-fhir|init-schema)$/.test(normPath(p)) ? 'data:import' : 'app:access');
+
+// getPool is a function so the pool can be created after this is registered.
+function setup(app, getPool, { store: injected, env = process.env, logger = console } = {}) {
+  const store = injected || pgStore(getPool);
+  const ttlSec = Math.max(1, Number(env.SESSION_HOURS) || 12) * 3600;
+  const throttle = makeThrottle();
+  const disabled = env.AUTH_DISABLED === 'true' && env.NODE_ENV !== 'production';
+  if (env.AUTH_DISABLED === 'true' && !disabled) logger.warn('AUTH_DISABLED is ignored when NODE_ENV=production.');
+  if (disabled) logger.warn('WARNING: AUTH_DISABLED=true. Authentication is OFF. Development only.');
+  if (env.TRUST_PROXY === '1' || env.RENDER) app.set('trust proxy', 1);
+
+  const json = require('express').json({ limit: '10kb' });
+  const noStore = (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); };
+  const tokenOf = req => parseCookies(req.headers.cookie)[COOKIE] || null;
+  const clientIp = req => req.ip || (req.socket && req.socket.remoteAddress) || '?';
+  const publicUser = u => ({ id: u.id, email: u.email, role: u.role, roleLabel: ROLES[u.role] ? ROLES[u.role].label : u.role, permissions: permissionsOf(u) });
+
+  // Cross-site request forgery: SameSite=Lax already keeps the cookie off cross-site POSTs; this also refuses any state-changing
+  // request whose Origin header names another host.
+  function sameOrigin(req) {
+    const o = req.get('origin');
+    if (!o) return true;
+    try { return new URL(o).host === req.get('host'); } catch (e) { return false; }
+  }
+
+  const PUBLIC = new Set(['/login', '/styles.css', '/api/auth/login', '/api/auth/logout', '/api/auth/me']);
+
+  // The gate. It must be registered before the body parser and the import password gate. Anything not listed in PUBLIC
+  // needs a session, however the path is spelt (/API/..., trailing slash, encoded characters).
+  app.use(async (req, res, next) => {
+    try {
+      if (disabled || req.method === 'OPTIONS' || PUBLIC.has(req.path)) return next();
+      const p = normPath(req.path);
+      const wantsPage = req.method === 'GET' && p !== '/api' && !p.startsWith('/api/');
+      const tok = tokenOf(req);
+      const user = tok ? await store.findSession(sha256hex(tok)) : null;
+      if (!user) {
+        if (wantsPage) return res.redirect(302, '/login');
+        res.set('Cache-Control', 'no-store');
+        return res.status(401).json({ success: false, code: 'AUTH_REQUIRED', error: 'Sign in required.' });
+      }
+      if (req.method !== 'GET' && req.method !== 'HEAD' && !sameOrigin(req)) return res.status(403).json({ success: false, code: 'BAD_ORIGIN', error: 'Cross-site request refused.' });
+      if (!can(user, requiredPermission(req.method, p))) return res.status(403).json({ success: false, code: 'FORBIDDEN', error: 'Your role is not allowed to do this.' });
+      req.user = user;
+      if (wantsPage) res.set('Cache-Control', 'no-store');
+      next();
+    } catch (err) {
+      logger.error('Auth gate error:', err.message);
+      res.status(500).json({ success: false, error: 'Authentication check failed.' });
+    }
+  });
+
+  app.get('/login', (req, res) => { res.set('Cache-Control', 'no-store'); res.sendFile(path.join(__dirname, 'public', 'login.html')); });
+
+  // A password to compare against when the email is unknown, so "no such user" and "wrong password" take the same time.
+  let dummyHash = null;
+  const getDummy = async () => dummyHash || (dummyHash = await hashPassword(crypto.randomBytes(12).toString('hex')));
+
+  app.post('/api/auth/login', noStore, json, async (req, res) => {
+    try {
+      if (!sameOrigin(req)) return res.status(403).json({ success: false, error: 'Cross-site request refused.' });
+      const email = normEmail(req.body && req.body.email), password = req.body && req.body.password;
+      if (!email || typeof password !== 'string' || !password) return res.status(400).json({ success: false, error: 'Enter your email and password.' });
+      const key = clientIp(req) + '|' + email;
+      if (throttle.blocked(key)) { res.set('Retry-After', String(throttle.retryAfterSec(key))); return res.status(429).json({ success: false, error: 'Too many failed attempts. Try again in a few minutes.' }); }
+      const user = await store.findByEmail(email);
+      const ok = await verifyPassword(password.slice(0, 256), user ? user.password_hash : await getDummy());
+      if (!user || !ok || !user.is_active) { throttle.fail(key); return res.status(401).json({ success: false, code: 'BAD_CREDENTIALS', error: 'Wrong email or password.' }); }
+      throttle.ok(key);
+      const token = newToken();
+      await store.createSession({ tokenHash: sha256hex(token), userId: user.id, ttlSec, ip: clientIp(req), ua: String(req.get('user-agent') || '').slice(0, 300) });
+      await store.touchLogin(user.id);
+      setSessionCookie(res, token, ttlSec, req.secure);
+      res.json({ success: true, user: publicUser(user) });
+    } catch (err) { logger.error('Login error:', err.message); res.status(500).json({ success: false, error: 'Sign-in failed.' }); }
+  });
+
+  app.post('/api/auth/logout', noStore, async (req, res) => {
+    try {
+      if (!sameOrigin(req)) return res.status(403).json({ success: false, error: 'Cross-site request refused.' });
+      const tok = tokenOf(req);
+      const who = tok ? await store.findSession(sha256hex(tok)) : null;
+      if (tok) await store.deleteSession(sha256hex(tok));
+      clearSessionCookie(res, req.secure);
+      res.json({ success: true });
+    } catch (err) { logger.error('Logout error:', err.message); res.status(500).json({ success: false, error: 'Sign-out failed.' }); }
+  });
+
+  app.get('/api/auth/me', noStore, async (req, res) => {
+    try {
+      if (disabled) return res.json({ success: true, user: publicUser({ id: 0, email: 'auth-disabled@localhost', role: DEFAULT_ROLE }) });
+      const tok = tokenOf(req);
+      const user = tok ? await store.findSession(sha256hex(tok)) : null;
+      if (!user) return res.status(401).json({ success: false, code: 'AUTH_REQUIRED', error: 'Sign in required.' });
+      res.json({ success: true, user: publicUser(user) });
+    } catch (err) { logger.error('Auth me error:', err.message); res.status(500).json({ success: false, error: 'Could not read the session.' }); }
+  });
+
+  app.post('/api/auth/change-password', noStore, json, async (req, res) => {
+    try {
+      if (!req.user) return res.status(401).json({ success: false, code: 'AUTH_REQUIRED', error: 'Sign in required.' });
+      const { currentPassword, newPassword } = req.body || {};
+      const problem = passwordProblem(newPassword);
+      if (problem) return res.status(400).json({ success: false, error: problem });
+      const row = await store.findByEmail(normEmail(req.user.email));
+      if (!row || !(await verifyPassword(String(currentPassword || '').slice(0, 256), row.password_hash))) { return res.status(401).json({ success: false, code: 'BAD_CREDENTIALS', error: 'Current password is wrong.' }); }
+      await store.setPassword(row.id, await hashPassword(newPassword));
+      await store.deleteUserSessions(row.id, sha256hex(tokenOf(req)));       // sign out every other device
+      res.json({ success: true });
+    } catch (err) { logger.error('Change password error:', err.message); res.status(500).json({ success: false, error: 'Could not change the password.' }); }
+  });
+
+  return { store };
+}
+
+module.exports = { ROLES, DEFAULT_ROLE, COOKIE, can, permissionsOf, hashPassword, verifyPassword, passwordProblem, normEmail, validEmail, sha256hex, newToken, parseCookies, setSessionCookie, clearSessionCookie, makeThrottle, pgStore, normPath, requiredPermission, setup };
