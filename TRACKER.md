@@ -54,7 +54,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Code enrichment (L, split)
-- [ ] C01c (S) AI propose route
 - [ ] C01d (S) Review routes: approve, edit, reject, bulk approve, agreement
 - [ ] C01e (S) UI: Code enrichment panel (load strings, propose, review)
 - [ ] C01f (S) UI: reviewer vs AI agreement

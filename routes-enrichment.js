@@ -1,10 +1,13 @@
 'use strict';
-// Code enrichment (V3 / V5): codes for records that have text but no source code: coverage report (C01a), candidate codes (C01b).
+// Code enrichment (V3 / V5): codes for records that have text but no source code: coverage report (C01a), candidate codes (C01b), AI proposals (C01c).
 // Taken from VibeRounds-Clinical-Analytics-App (analytics.js enrichmentCoverage and text keys, commit 433ff95). Cohorts are left out.
 //
 //   GET /api/enrichment/coverage?domain=dx|rx|ob|pr|al|im[&population=][&only=uncoded|all][&limit=200][&offset=0]
 //        -> { domain, only, scope, totals, strings: [{ text_key, records, patients, source_coded_records, uncoded_records, has_source_code, enrichment }], limit, offset, truncated }
 //   Counts and strings only, never patient ids.
+//
+//   POST /api/enrichment/propose  { domain, strings: [ up to 200 ] } or { domain, topN: 1-200, population? }   (propose.js)
+//        -> { ai_generated, domain, model, prompt_version, counts, results: [ { text_key, outcome, code?, system?, display?, assertion?, confidence?, stored } ], stopped? }
 //
 //   POST /api/enrichment/candidates  { domain, strings: [ up to 100 ] }   (candidates.js)
 //        -> { domain, results: [ { text_key, status: 'candidates'|'unverified', candidates: [ { system, code, display, score, source, in_data? } ] } ], counts, sources }
@@ -13,6 +16,8 @@
 const { verifyReadOnly } = require('./readonly');
 const { buildScope } = require('./custom-views');
 const candidates = require('./candidates');
+const llm = require('./llm');
+const proposals = require('./propose');
 
 // ---- text keys: ONE normalisation, to be shared by the coverage report and the V3 / V5 join ----
 // text_key = lower-case, trimmed, runs of white space collapsed to one space, at most 500 characters; empty becomes NULL.
@@ -77,16 +82,36 @@ function register(app, readPoolOrGetter, pool) {
       res.status(e.status || 500).json({ success: false, error: e.status ? e.message : 'Candidate lookup failed' });
     }
   });
-  app.get('/api/enrichment/coverage', async (req, res) => {
+  // Runs work(client) inside a read-only transaction on the verified read-only connection
+  async function readOnly(work) {
+    const client = await (await verifyReadOnly(getPool())).connect();
+    try {
+      await client.query('BEGIN READ ONLY');
+      await client.query('SET LOCAL statement_timeout = 60000');
+      return await work(client);
+    } finally { await client.query('ROLLBACK').catch(() => {}); client.release(); }
+  }
+
+  // Writes 'proposed' rows, so it uses the main connection; the data is still read through the read-only one
+  app.post('/api/enrichment/propose', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     try {
-      const client = await (await verifyReadOnly(getPool())).connect();
-      try {
-        await client.query('BEGIN READ ONLY');
-        await client.query('SET LOCAL statement_timeout = 60000');
-        res.json({ success: true, ...(await coverage(client, req.query)) });
-      } finally { await client.query('ROLLBACK').catch(() => {}); client.release(); }
+      const body = proposals.cleanBody(req.body);   // validated before anything is sent
+      const cfg = llm.getConfig();
+      if (!cfg.apiKey || !cfg.model) throw bad('Save an API key and a model in "AI settings" first.');
+      const uncovered = (domain, population) => readOnly(c => coverage(c, { domain, population, only: 'uncoded', limit: proposals.TOPN_POOL }));
+      const r = await proposals.propose({ pool, uncovered, cfg, timeoutMs: proposals.TIMEOUT_MS }, body);
+      res.json({ success: true, ai_generated: true, domain: body.domain, model: cfg.model, prompt_version: proposals.PROMPT_VERSION, ...r });
     } catch (e) {
+      console.error('Enrichment propose failed:', e.status ? e.message : (e.code || 'error'));   // never the key or the strings
+      res.status(e.status || 500).json({ success: false, error: e.status ? e.message : 'Proposing codes failed' });
+    }
+  });
+
+  app.get('/api/enrichment/coverage', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try { res.json({ success: true, ...(await readOnly(c => coverage(c, req.query))) }); }
+    catch (e) {
       console.error('Enrichment coverage failed:', e.status ? e.message : (e.code || 'error'));
       res.status(e.status || 500).json({ success: false, error: e.status ? e.message : 'Enrichment coverage failed' });
     }
