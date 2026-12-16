@@ -29,23 +29,94 @@
   }
 
   async function busy(work) {
-    const buttons = [$('cqDraft'), $('cqRun')];
+    const buttons = [$('cqRun')];
     buttons.forEach(b => { b.disabled = true; });
     status.dataset.from = '';
     try { await work(); } catch (e) { say('error', 'Error: ' + e.message); }
     buttons.forEach(b => { b.disabled = false; });
   }
 
-  const draft = () => busy(async () => {
-    $('cqSql').value = '';
-    $('cqExplain').textContent = '';
-    say('info', 'Asking the model for a query…');
-    const d = await api('/api/analytics/custom/generate', { question: $('cqQuestion').value, mode: mode() });
-    title = d.title;
-    $('cqSql').value = d.sql;
-    $('cqExplain').textContent = 'AI draft (' + d.model + '): ' + d.explanation + ' Check the query before you rely on the result.';
-    say('success', 'Query drafted. Review it, then click Run query.');
-  });
+  // ---- Chat: "Run query" writes one query per question, "Help me plan" talks it through ----
+  // msgs is what the server sees (role + text); log is what is drawn. Only successful turns are kept.
+  const CHAT_MAX_SENT = 19;   // the server accepts 20 messages: the last 19 plus the new question
+  const HINTS = { query: 'The assistant writes one query for each question; it appears in the box below for you to run.',
+    plan: 'Talk it through: ask what this data can answer. When the assistant proposes a query, press Use this query to move it into the box below.' };
+  const HOLD = { query: 'Type your question and press Enter (Shift+Enter for a new line), e.g. By year, how many patients with diabetes had an HbA1c above 8, split by gender?',
+    plan: 'What are you trying to find out? e.g. What could I look at to understand asthma care in this data?' };
+  const chatState = { msgs: [], busy: false };
+  const intent = () => (document.querySelector('input[name=cqIntent]:checked') || {}).value === 'plan' ? 'plan' : 'query';
+  const intentChanged = () => { $('cqQuestion').placeholder = HOLD[intent()]; $('cqIntentHint').textContent = HINTS[intent()]; };
+
+  // Puts a query into the review box: the same box and Run query button as always
+  function showQuery(q) {
+    title = q.title;
+    $('cqSql').value = q.sql;
+    $('cqExplain').textContent = 'AI draft (' + q.model + '): ' + (q.explanation || '') + ' Check the query before you rely on the result.';
+  }
+
+  function draw(entry) {
+    const box = $('cqChatLog'), m = el('div', undefined, 'chat-msg ' + entry.role);
+    if (entry.title) { m.append(el('strong', entry.title), el('br')); }
+    m.append(document.createTextNode(entry.text || ''));
+    if (entry.proposal) {   // plan: a query the assistant suggests. Nothing runs until Use this query, then Run query
+      const pr = entry.proposal;
+      m.append(el('strong', 'Proposed query: ' + pr.title));
+      m.lastChild.style.cssText = 'display:block;margin-top:6px';
+      if (pr.explanation) m.append(el('span', pr.explanation, 'note'));
+      m.append(el('pre', pr.sql));
+      const use = el('button', 'Use this query', 'btn-primary use');
+      use.type = 'button';
+      use.addEventListener('click', () => { showQuery(pr); say('info', 'The proposed query is in the box below: review or edit it, then press Run query.'); $('cqSql').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+      m.append(use);
+    }
+    if (entry.note) m.append(el('span', entry.note, 'note'));
+    box.append(m);
+    box.scrollTop = box.scrollHeight;
+    return m;
+  }
+
+  async function send() {
+    if (chatState.busy) return;
+    const q = $('cqQuestion').value.trim(), mod = mode(), kind = intent(), btn = $('cqDraft');
+    if (q.length < 5) { say('error', 'Write your question in a few words.'); return; }
+    chatState.busy = true; btn.disabled = true;
+    const asked = draw({ role: 'user', text: q });
+    $('cqQuestion').value = '';
+    const wait = kind === 'plan' ? 'Thinking about ' + mod.toUpperCase() + ' possibilities (up to a minute)…' : 'Asking the model for a ' + mod.toUpperCase() + ' query (up to a minute)…';
+    const pending = draw({ role: 'pending', text: wait });
+    say('info', wait);
+    try {
+      const messages = chatState.msgs.slice(-CHAT_MAX_SENT).concat([{ role: 'user', content: q }]);
+      const r = await api('/api/analytics/custom/chat', { messages, mode: mod, intent: kind });
+      pending.remove();
+      if (kind === 'plan') {
+        const pr = r.proposal ? { title: r.proposal.title, explanation: r.proposal.explanation || '', sql: r.proposal.sql, model: r.model } : null;
+        // as the model sees it next time: the reply, and the query it proposed (clipped to the server's limit for assistant turns)
+        chatState.msgs.push({ role: 'user', content: q }, { role: 'assistant', content: (r.reply + (pr ? '\nProposed SQL: ' + pr.sql : '')).slice(0, 2900) });
+        draw({ role: 'assistant', text: r.reply, proposal: pr, note: r.note || '' });
+        say(pr ? 'info' : '', pr ? 'The assistant proposed a query: press Use this query to review and run it.' : '');
+      } else {
+        showQuery({ title: r.title, explanation: r.explanation, sql: r.sql, model: r.model });
+        chatState.msgs.push({ role: 'user', content: q }, { role: 'assistant', content: ((r.explanation ? r.explanation + '\n' : '') + 'SQL: ' + r.sql).slice(0, 2900) });
+        draw({ role: 'assistant', title: r.title, text: r.explanation || 'Here is a query for that question.', note: 'The query is in the box below: review or edit it, then press Run query.' });
+        say('success', 'Query drafted. Review it, then click Run query.');
+      }
+    } catch (e) {
+      pending.remove(); asked.remove();   // the failed question is not part of the conversation: it goes back in the box
+      draw({ role: 'error', text: 'Error: ' + e.message });
+      $('cqQuestion').value = q;
+      say('error', 'Error: ' + e.message);
+    } finally { chatState.busy = false; btn.disabled = false; $('cqQuestion').focus(); }
+  }
+
+  function newChat() {
+    if (chatState.busy) return;
+    chatState.msgs = [];
+    $('cqChatLog').replaceChildren();
+    $('cqQuestion').value = '';
+    $('cqQuestion').focus();
+    say('', '');
+  }
 
   const run = () => busy(async () => {
     say('info', 'Running…');
@@ -54,7 +125,11 @@
     say('success', result.rows.length + (result.rows.length === 1 ? ' row' : ' rows') + (result.truncated ? ' (only the first ' + result.rows.length + ' are kept)' : '') + '. Added to Output below.');
   });
 
-  $('cqDraft').addEventListener('click', draft);
+  $('cqDraft').addEventListener('click', send);
+  $('cqNew').addEventListener('click', newChat);
+  $('cqQuestion').addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); send(); } });
+  document.querySelectorAll('input[name=cqIntent]').forEach(r => r.addEventListener('change', intentChanged));
+  intentChanged();
   $('cqRun').addEventListener('click', run);
   $('cqMode').addEventListener('input', () => { $('cqSql').value = ''; $('cqExplain').textContent = ''; say('', ''); });
   // The batch list is read each time the panel is opened, so new imports show up

@@ -95,3 +95,13 @@ textarea{font:inherit;width:100%;background:var(--surface);border:1px solid var(
 .bar-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bar{height:14px;background:var(--accent);border-radius:3px}
 .bar.neg{background:var(--danger)}
+.chat-log{border:1px solid var(--line);border-radius:6px;padding:8px;max-height:300px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;font-size:13px}
+.chat-log:empty::before{content:'Ask a question about the data to start. Follow-up questions can refer to the earlier ones (for example: "now split that by gender").';color:var(--muted);font-size:12px}
+.chat-msg{max-width:88%;padding:6px 9px;border-radius:8px;line-height:1.35;white-space:pre-wrap;word-break:break-word}
+.chat-msg.user{align-self:flex-end;background:#e8f0fe;color:#1a1a1a}
+.chat-msg.assistant,.chat-msg.pending{align-self:flex-start;background:#f3f3f3;color:#1a1a1a}
+.chat-msg.pending{color:#777;font-style:italic}
+.chat-msg.error{align-self:flex-start;background:#fdecea;color:#c62828}
+.chat-msg .note{display:block;margin-top:3px;font-size:11.5px;color:#777}
+.chat-msg pre{white-space:pre-wrap;font-size:11.5px;margin:6px 0 0;padding:6px;background:#fff;border-radius:4px;max-height:140px;overflow:auto}
+.chat-msg .use{display:block;margin-top:6px}

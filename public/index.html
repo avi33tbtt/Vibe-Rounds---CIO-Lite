@@ -164,8 +164,17 @@
         <label>Population / batch<select id="cqBatch"><option value="">All batches</option></select></label>
         <label>Method<select id="cqMode"><option value="v1">V1 · Text</option><option value="v2" selected>V2 · Codes</option><option value="v4">V4 · Codes + time</option></select></label>
       </div>
-      <label class="stack">Question<textarea id="cqQuestion" rows="2" maxlength="600" placeholder="For example: how many patients with diabetes, by gender?"></textarea></label>
-      <div class="btn-row"><button type="button" id="cqDraft" class="btn-primary">Draft query</button></div>
+      <div id="cqChatLog" class="chat-log" role="log" aria-live="polite" aria-label="Conversation with the query assistant"></div>
+      <div id="cqIntent" role="radiogroup" aria-label="What the assistant should do" class="btn-row">
+        <label class="check" title="The assistant writes one query for your question, ready to review and run"><input type="radio" name="cqIntent" value="query" checked> <strong>Run query</strong></label>
+        <label class="check" title="Talk through what to ask first: the assistant suggests questions this data can answer and can propose a query for you to use"><input type="radio" name="cqIntent" value="plan"> <strong>Help me plan</strong></label>
+        <span id="cqIntentHint" class="an-muted"></span>
+      </div>
+      <label class="stack">Question<textarea id="cqQuestion" rows="2" maxlength="600"></textarea></label>
+      <div class="btn-row">
+        <button type="button" id="cqDraft" class="btn-primary">Send</button>
+        <button type="button" id="cqNew" title="Forget the conversation so far and start a new one">New chat</button>
+      </div>
       <p id="cqExplain" class="an-muted"></p>
       <label class="stack">Query (SQL, you can edit it)<textarea id="cqSql" rows="7" spellcheck="false"></textarea></label>
       <div class="btn-row"><button type="button" id="cqRun">Run query</button></div>

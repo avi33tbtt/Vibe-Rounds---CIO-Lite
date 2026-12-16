@@ -18,7 +18,7 @@ Open http://localhost:3001 and sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`. 
 
 ## Ask in plain English
 
-On the **Analytics** tab: save a provider, key and model under **AI settings**, set up the read-only connection (`db-readonly.sql`), then type a question, check the drafted SQL and run it.
+On the **Analytics** tab: save a provider, key and model under **AI settings**, set up the read-only connection (`db-readonly.sql`), then chat with the assistant. **Run query** writes one query per question; **Help me plan** talks through what this data can answer and can propose a query (press **Use this query** to move it into the editor). Check the SQL, run it, and the result is added to **Output**.
 
 ## Settings (`.env`)
 
