@@ -30,7 +30,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Import API (L, split)
-- [ ] T06b (S) `/api/import-fhir`: request checks, batch ID, per-batch table creation
 - [ ] T06c (S) `/api/import-fhir`: patient, encounter, observation, diagnosis rows
 - [ ] T06d (S) `/api/import-fhir`: procedure, immunization, medication, allergy rows
 - [ ] T06e (S) `/api/import-fhir`: coverage and EOB (`insurance-rows.js`), commit, response counts

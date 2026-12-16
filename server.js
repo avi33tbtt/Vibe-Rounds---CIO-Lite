@@ -6,7 +6,8 @@ const { createPool, describeTarget } = require('./db');
 const { securityHeaders, jsonParser, listenHost } = require('./http');
 const auth = require('./auth');
 const dbRoutes = require('./routes-db');
-const { passwordGate } = require('./routes-import');
+const importRoutes = require('./routes-import');
+const { passwordGate } = importRoutes;
 const { STARTUP_SQL } = require('./schema');
 
 const app = express();
@@ -24,7 +25,7 @@ app.use(passwordGate());
 app.use(jsonParser());
 
 dbRoutes.register(app, pool);
-// (T06) import API routes
+importRoutes.register(app, pool);
 
 app.use(express.static(path.join(__dirname, 'public')));
 
