@@ -6,6 +6,7 @@ const { createPool, describeTarget } = require('./db');
 const { securityHeaders, jsonParser, listenHost } = require('./http');
 const auth = require('./auth');
 const dbRoutes = require('./routes-db');
+const { STARTUP_SQL } = require('./schema');
 
 const app = express();
 const port = parseInt(process.env.PORT || '3001', 10);   // Render sets PORT
@@ -40,6 +41,8 @@ async function start() {
   // Creates the users and sessions tables and the first admin (ADMIN_EMAIL, ADMIN_PASSWORD)
   try { await signIn.ready(); console.log('Database connected.'); }
   catch (err) { console.error('Sign-in set-up failed (fix this and restart):', err.message || err.code); }
+  try { await pool.query(STARTUP_SQL); console.log('Database schema ready.'); }
+  catch (err) { console.error('Schema set-up failed:', err.message || err.code); }
   const host = listenHost();
   app.listen(port, host, err => {
     if (err) { console.error('Could not start:', err.message); process.exit(1); }

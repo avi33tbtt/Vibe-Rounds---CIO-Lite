@@ -1,6 +1,30 @@
 'use strict';
 // Database routes. Taken from VibeRounds-Clinical-Analytics-App (server.js).
+const { SCHEMA_SQL } = require('./schema');
+
 function register(app, pool) {
+  app.get('/api/hello', async (req, res) => {
+    try {
+      const r = await pool.query('SELECT content FROM messages LIMIT 1');
+      if (!r.rows.length) return res.status(404).json({ success: false, error: 'No message found' });
+      res.json({ success: true, message: r.rows[0].content });
+    } catch (err) {
+      console.error('Database query error:', err.message || err.code);
+      res.status(500).json({ success: false, error: 'Database error', details: err.message });
+    }
+  });
+
+  // Needs data:import (the sign-in gate); the import password is added in T06a
+  app.post('/api/init-schema', async (req, res) => {
+    try {
+      await pool.query(SCHEMA_SQL);
+      res.json({ success: true, message: 'Database schema initialized successfully' });
+    } catch (err) {
+      console.error('Schema init error:', err.message || err.code);
+      res.status(500).json({ success: false, error: 'Schema initialization failed', details: err.message });
+    }
+  });
+
   app.get('/api/db-info', async (req, res) => {
     try {
       const version = await pool.query('SELECT version()');

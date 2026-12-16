@@ -27,7 +27,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Database tab (L, split)
-- [ ] T05b (S) `routes-db.js`: `hello`, `init-schema`, run startup SQL (`db-info` done in T04b)
 - [ ] T05c (S) Database tab markup and `database.js`: buttons, connected card
 
 ### Import API (L, split)
