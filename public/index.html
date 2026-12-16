@@ -322,6 +322,15 @@
       <div class="btn-row"><button type="button" class="btn-primary" id="rrSave">Save range</button><button type="button" id="rrCancel" hidden>Cancel edit</button></div>
       <p class="an-muted">Leave Low or High empty for a one-sided range. The reviewer recorded is the person signed in. Units suggested are the ones found in the imported data for that code.</p>
     </div>
+    <div class="card">
+      <h3>Import and export (CSV)</h3>
+      <p class="an-muted">Columns: code, unit, low, high, sex, age_min, age_max, note. Every row is checked and shown in a preview first; nothing is saved until you press Save all rows. A row for a range that already exists (same code, unit, sex and age band) replaces it. If any row is invalid, nothing is saved. The reviewer recorded is the person signed in.</p>
+      <div class="btn-row"><button type="button" id="rrExport">Download my ranges (CSV)</button><button type="button" id="rrExportDemo">Download with demo rows (CSV)</button></div>
+      <div class="form-grid"><label>CSV file<input id="rrFile" type="file" accept=".csv,text/csv"></label></div>
+      <div class="btn-row"><button type="button" id="rrPreview">Preview</button><button type="button" class="btn-primary" id="rrImpSave" disabled>Save all rows</button></div>
+      <div id="rrImpMsg" class="status-output" role="status"></div>
+      <div id="rrImpOut" class="table-wrap rr-list"></div>
+    </div>
     <div id="rrList" class="table-wrap rr-list"></div>
   </section>
 </main>

@@ -2,7 +2,7 @@
 // Taken from VibeRounds-Clinical-Analytics-App (index.html, Reference ranges screen, commit 433ff95). The reviewer is the signed-in person (set by the server).
 // Talks to /api/lab-ranges, /api/lab-ranges/settings, /api/overrides and /api/lab-units. Every piece of text from the server is set with textContent.
 // window.vrRanges(fresh) gives other screens the ranges in the shape LabRanges.resolveRange() wants.
-// CSV download and import are added by R01e. Self-test (jsdom or none): node public/ranges.js --selftest
+// CSV download, preview and import are at the end of the tab. Self-test (jsdom or none): node public/ranges.js --selftest
 (function () {
   'use strict';
   const isNode = typeof document === 'undefined';
@@ -123,6 +123,55 @@
     try { const j = await api('/api/lab-ranges/settings', { method: 'POST', body: JSON.stringify({ useConvert: on }) }); S.useConvert = j.useConvert === true; status(on ? 'Unit conversion is on: a result in the other unit is converted to the range unit for judging only.' : 'Unit conversion is off: a result in a different unit from the range is not judged.', 'success'); }
     catch (e) { $('rrConv').checked = !on; status('Could not change the switch: ' + e.message, 'error'); }
   });
+  // CSV export and import. The preview is a table built with textContent; the same text is sent again with save:true only after every row was valid.
+  let impText = null;
+  const impMsg = (t, kind) => { const m = $('rrImpMsg'); m.textContent = t || ''; m.className = 'status-output' + (kind ? ' ' + kind : ''); };
+  async function exportCsv(withDemo) {
+    impMsg('Preparing the file...');
+    try {
+      const r = await fetch('/api/lab-ranges/export.csv' + (withDemo ? '?demo=1' : ''), { cache: 'no-store' });
+      if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.error || ('HTTP ' + r.status)); }
+      const url = URL.createObjectURL(new Blob([await r.text()], { type: 'text/csv' })), a = document.createElement('a');
+      a.href = url; a.download = 'reference-ranges.csv'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+      impMsg('Downloaded.', 'success');
+    } catch (e) { impMsg(e.message, 'error'); }
+  }
+  function showPreview(rows) {
+    const out = $('rrImpOut'); clear(out);
+    if (!rows || !rows.length) return;
+    const t = el('table'), head = t.createTHead().insertRow(), body = t.createTBody();
+    ['Line', 'Code', 'Unit', 'Applies to', 'Low', 'High', 'Result'].forEach(h => head.appendChild(el('th', h)));
+    for (const r of rows) {
+      const v = r.value || {}, tr = body.insertRow();
+      [r.line, v.code, v.unit, r.appliesTo || '', v.low, v.high, r.ok ? (r.action === 'replace' ? 'will replace your existing range' : 'new range') : 'invalid: ' + r.errors.join('; ')].forEach((x, i) => {
+        const td = tr.insertCell(); td.textContent = x === null || x === undefined ? '' : String(x); if (i === 6 && !r.ok) td.style.color = 'var(--danger)';
+      });
+    }
+    out.appendChild(t);
+  }
+  async function previewCsv() {
+    const f = $('rrFile').files && $('rrFile').files[0]; $('rrImpSave').disabled = true; impText = null;
+    if (!f) return impMsg('Choose a CSV file first.', 'error');
+    if (f.size > 1000000) return impMsg('That file is too large (limit 1 MB).', 'error');
+    impMsg('Checking...');
+    try {
+      const text = await f.text(), j = await api('/api/lab-ranges/import', { method: 'POST', body: JSON.stringify({ csv: text, save: false }) }), s = j.summary;
+      showPreview(j.rows);
+      if (s.invalid) impMsg(s.invalid + ' of ' + s.rows + ' rows are invalid. Fix the file and preview again: nothing can be saved until every row is valid.', 'error');
+      else { impText = text; $('rrImpSave').disabled = false; impMsg(s.rows + ' rows are valid: ' + s.add + ' new, ' + s.replace + ' replacing an existing range. Press Save all rows to keep them.'); }
+    } catch (e) { showPreview([]); impMsg(e.message, 'error'); }
+  }
+  async function saveCsv() {
+    if (impText === null) return;
+    $('rrImpSave').disabled = true; impMsg('Saving...');
+    try {
+      const j = await api('/api/lab-ranges/import', { method: 'POST', body: JSON.stringify({ csv: impText, save: true }) });
+      impText = null; showPreview([]); $('rrFile').value = ''; impMsg('Saved ' + j.summary.valid + ' ranges (' + j.summary.add + ' new, ' + j.summary.replace + ' replaced).', 'success'); await load();
+    } catch (e) { $('rrImpSave').disabled = false; impMsg('Not saved: ' + e.message, 'error'); }
+  }
+  $('rrExport').addEventListener('click', () => exportCsv(false)); $('rrExportDemo').addEventListener('click', () => exportCsv(true));
+  $('rrPreview').addEventListener('click', previewCsv); $('rrImpSave').addEventListener('click', saveCsv);
+  $('rrFile').addEventListener('change', () => { $('rrImpSave').disabled = true; impText = null; showPreview([]); impMsg(''); });
   const tab = document.querySelector('.tab[data-tab="tab6"]'); if (tab) tab.addEventListener('click', () => load().catch(() => {}));
   try { if (localStorage.getItem('activeTab') === 'tab6') load().catch(() => {}); } catch (e) {}
 

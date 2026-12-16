@@ -60,7 +60,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Reference ranges tab (L, split)
-- [ ] R01e (S) UI: CSV download, preview and import
 - [ ] R01f (S) Patient explorer: flag lab results with these ranges
 
 ### Analytics tab order (S)
