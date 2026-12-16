@@ -227,14 +227,14 @@
       tabs, ...TABS.find(t => t[0] === PE.tab)[2](r));
   }
 
-  async function open(id, row) {
+  async function open(id, row, population = $('cqBatch').value) {
     close(false);
     const mine = PE.open, box = $('peDetail');
     PE.row = row; box.hidden = false;
     box.replaceChildren(el('p', 'Loading ' + id + '…', 'an-muted'));
     box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     try {
-      const r = await api('/api/explorer/patient', new URLSearchParams({ id, population: $('cqBatch').value }));
+      const r = await api('/api/explorer/patient', new URLSearchParams({ id, population }));
       if (mine !== PE.open) return;
       Object.assign(PE, { rec: r, tab: 'overview', abnOnly: false, labView: 'trends' });
       draw();
@@ -291,6 +291,13 @@
     PE.limit = Number($('peLimit').value) || 25;
     load(0);
   }
+
+  // Used by the drill-down in Output: open a case in the population its run used
+  window.CioExplorer = { open(id, from, population) {
+    if (!PE.loaded) search();   // first, because a search closes any open record
+    $('anExplorer').open = true;
+    open(id, from, population);
+  } };
 
   $('peForm').addEventListener('submit', e => { e.preventDefault(); search(); });
   $('peClear').addEventListener('click', () => { $('peForm').reset(); search(); });

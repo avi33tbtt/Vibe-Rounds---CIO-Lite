@@ -20,7 +20,10 @@
     if (/^[=+\-@\t\r]/.test(s) && !isNumber(s)) s = "'" + s;
     return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
-  const toCsv = (columns, rows) => [columns, ...rows.map(r => columns.map(c => r[c]))].map(line => line.map(csvCell).join(',')).join('\r\n') + '\r\n';
+  const csvLines = lines => lines.map(line => line.map(csvCell).join(',')).join('\r\n') + '\r\n';
+  const toCsv = (columns, rows) => csvLines([columns, ...rows.map(r => columns.map(c => r[c]))]);
+  const fileName = (run, what) => 'run-' + run.n + '-' + (String(run.title).replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'table') + what + '.csv';
+  const saveCsv = (name, text) => saveFile(name, 'text/csv;charset=utf-8', '\ufeff' + text);   // BOM: Excel then reads UTF-8
 
   function saveFile(name, type, text) {
     const url = URL.createObjectURL(new Blob([text], { type })), a = el('a');
@@ -43,10 +46,7 @@
     // Every output table comes with its own download button
     const csv = el('button', 'Download CSV', 'btn-small');
     csv.type = 'button';
-    csv.addEventListener('click', () => {
-      const slug = String(run.title).replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'table';
-      saveFile('run-' + run.n + '-' + slug + '.csv', 'text/csv;charset=utf-8', '\ufeff' + toCsv(run.columns, run.rows));   // BOM: Excel then reads UTF-8
-    });
+    csv.addEventListener('click', () => saveCsv(fileName(run, ''), toCsv(run.columns, run.rows)));
     const block = el('div', undefined, 'table-block');
     block.append(wrap, csv);
     return block;
@@ -83,6 +83,61 @@
     pick.addEventListener('change', draw);
     draw();
     box.append(label, bars);
+    return box;
+  }
+
+  // ---- Drill-down: the case IDs behind each result row ----
+  function smallButton(text, click) {
+    const b = el('button', text, 'btn-small');
+    b.type = 'button';
+    b.addEventListener('click', () => click(b));
+    return b;
+  }
+
+  async function copy(btn, ids) {
+    const was = btn.textContent;
+    try { await navigator.clipboard.writeText(ids.join('\n')); btn.textContent = 'Copied'; }
+    catch (e) { btn.textContent = 'Copy failed'; }   // clipboard needs https or localhost: use Download CSV instead
+    setTimeout(() => { btn.textContent = was; }, 1200);
+  }
+
+  function drillBlock(run) {
+    const d = run.drill, box = el('div', undefined, 'run-drill');
+    box.append(el('h4', 'Case IDs by group'));
+    if (!d.available) { box.append(el('p', 'Case IDs are not available for this query (' + (d.reason || 'unknown reason') + ').', 'an-muted')); return box; }
+    const groups = d.rows.map((g, i) => g && { row: run.rows[i], ids: g.ids, total: g.total, truncated: g.truncated }).filter(Boolean);
+    const t = el('table'), head = el('tr');
+    [...run.columns, 'Cases', 'Case IDs'].forEach(c => head.append(el('th', c)));
+    t.append(head);
+    groups.forEach(g => {
+      const tr = el('tr'), ids = el('td'), more = el('details'), list = el('div', undefined, 'drill-ids');
+      run.columns.forEach(c => tr.append(el('td', cell(g.row[c]))));
+      more.append(el('summary', g.truncated ? 'First ' + g.ids.length + ' of ' + g.total : 'Show ' + g.ids.length, 'an-muted'), list);
+      // Drawn when first opened: there can be many thousands of IDs in all
+      more.addEventListener('toggle', () => {
+        if (!more.open || list.childNodes.length) return;
+        g.ids.forEach(id => {
+          const b = el('button', id, 'pe-id');
+          b.type = 'button'; b.title = 'Open in the Patient data explorer';
+          b.addEventListener('click', () => CioExplorer.open(id, b, run.scopeKey));
+          list.append(b);
+        });
+        list.append(smallButton('Copy these IDs', btn => copy(btn, g.ids)));
+      });
+      ids.append(more);
+      tr.append(el('td', String(g.total)), ids);
+      t.append(tr);
+    });
+    const wrap = el('div', undefined, 'table-wrap'), tools = el('div', undefined, 'run-tools'), all = [...new Set(groups.flatMap(g => g.ids))];
+    wrap.append(t);
+    tools.append(smallButton('Download case IDs CSV', () => saveCsv(fileName(run, '-case-ids'),
+      csvLines([[...run.columns, 'case_id'], ...groups.flatMap(g => g.ids.map(id => [...run.columns.map(c => g.row[c]), id]))]))),
+      smallButton('Copy all IDs (' + all.length + ')', btn => copy(btn, all)));
+    const skipped = d.rows.length - groups.length, notes = ['IDs are the patients in each group’s rows, so “Cases” can differ from a count column in the query.'];
+    if (groups.some(g => g.truncated)) notes.push('Long lists are cut at ' + d.cap + ' IDs per group, also in the copy and CSV.');
+    if (skipped) notes.push(skipped + ' row' + (skipped === 1 ? ' has' : 's have') + ' no IDs because it cannot be told apart from another.');
+    if (run.rows.length > d.rows.length) notes.push('Only the first ' + d.rows.length + ' rows have IDs.');
+    box.append(wrap, tools, el('p', notes.join(' '), 'an-muted'));
     return box;
   }
 
@@ -134,6 +189,7 @@
     if (run.chartEl) a.append(run.chartEl);
     run.tableEl = table(run);
     a.append(run.tableEl);
+    if (run.drill) { run.drillEl = drillBlock(run); a.append(run.drillEl); }
     if (run.truncated) a.append(el('p', 'Only the first ' + run.rows.length + ' rows are kept.', 'an-muted'));
     return a;
   }
@@ -142,6 +198,7 @@
   function apply(run) {
     if (run.chartEl) run.chartEl.hidden = run.hide.charts;
     run.tableEl.hidden = run.hide.tables;
+    if (run.drillEl) run.drillEl.hidden = run.hide.tables;
     run.btn.charts.hidden = !run.chartEl;
     run.btn.charts.textContent = (run.hide.charts ? 'Show' : 'Hide') + ' chart';
     run.btn.tables.textContent = (run.hide.tables ? 'Show' : 'Hide') + ' table';
@@ -174,6 +231,7 @@
       n: ++seq, title: result.title, ranAt: meta.ranAt || new Date().toISOString(), tag: meta.tag, mode: result.mode, sql: typeof result.sql === 'string' ? result.sql.slice(0, 8000) : '',
       patients: result.scope.patients, population: result.scope.batches.join(', '), asOf: result.scope.asOf,
       columns: result.columns, rows: result.rows, truncated: !!result.truncated,
+      drill: result.drilldown, scopeKey: meta.scopeKey,   // case IDs stay in the browser: they are not part of the output JSON
       hide: { charts: hidden.charts, tables: hidden.tables }   // a new run follows the 'all' switches
     };
     run.el = card(run);

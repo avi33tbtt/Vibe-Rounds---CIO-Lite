@@ -153,8 +153,9 @@
 
   const run = () => busy(async () => {
     say('info', 'Running…');
-    const result = await api('/api/analytics/custom/run', { sql: $('cqSql').value, mode: mode(), batchId: $('cqBatch').value, title });
-    CioOutput.addRun(result);
+    const population = $('cqBatch').value;
+    const result = await api('/api/analytics/custom/run', { sql: $('cqSql').value, mode: mode(), batchId: population, title, drilldown: $('cqDrill').checked });
+    CioOutput.addRun(result, { scopeKey: population });
     say('success', result.rows.length + (result.rows.length === 1 ? ' row' : ' rows') + (result.truncated ? ' (only the first ' + result.rows.length + ' are kept)' : '') + '. Added to Output below.');
   });
 

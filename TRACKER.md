@@ -51,7 +51,7 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Drill-down mode (M, split)
-- [ ] D01b (S) UI: toggle, case ID table in Output (with CSV), copy IDs, open a case in the explorer (needs E01b)
+All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Code enrichment (L, split)
 - [ ] C01a (S) `code_enrichment` table, read-only access, coverage route
