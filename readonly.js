@@ -56,8 +56,16 @@ function readUrl(env, password) {
   if (env.DATABASE_URL) { const u = new URL(env.DATABASE_URL); u.username = ROLE; u.password = password; return { DATABASE_READONLY_URL: u.toString() }; }
   return { DB_RO_USER: ROLE, DB_RO_PASSWORD: password };
 }
-async function autoSetup(pool, env = process.env) {
-  if (env.DATABASE_READONLY_URL || env.DB_RO_USER) return null;   // set by hand: createReadPool handles it
+// True when the read-only URL logs in as the same database user as DATABASE_URL (the owner, which can write)
+function sameLogin(env = process.env) {
+  try {
+    const a = new URL(env.DATABASE_READONLY_URL), b = new URL(env.DATABASE_URL);
+    return decodeURIComponent(a.username) === decodeURIComponent(b.username);
+  } catch { return false; }
+}
+// force: ignore a DATABASE_READONLY_URL / DB_RO_USER that was given (it was refused) and use the automatic role
+async function autoSetup(pool, env = process.env, force = false) {
+  if (!force && (env.DATABASE_READONLY_URL || env.DB_RO_USER)) return null;   // set by hand: createReadPool handles it
   const secret = env.SETTINGS_SECRET || env.ADMIN_PASSWORD;
   if (!pool || !secret) { console.error('Read-only role not created: set ADMIN_PASSWORD or SETTINGS_SECRET, or DATABASE_READONLY_URL.'); return null; }
   const pw = require('crypto').createHmac('sha256', secret).update('cio-lite-readonly-role').digest('hex').slice(0, 48);   // hex only: safe inside SQL
@@ -91,4 +99,4 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO ${ROLE};`);
   }
 }
 
-module.exports = { createReadPool, verifyReadOnly, LOCK_SQL, autoSetup };
+module.exports = { createReadPool, verifyReadOnly, LOCK_SQL, autoSetup, sameLogin };

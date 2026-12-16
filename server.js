@@ -55,13 +55,30 @@ async function start() {
   catch (err) { console.error('Schema set-up failed:', err.message || err.code); }
   // AI settings kept in the database (creates app_settings; must exist before the lock below)
   console.log('AI settings storage: ' + await llm.load(pool));
-  // No DATABASE_READONLY_URL: create the SELECT-only role through this connection (must run before the lock below)
-  if (!readPool) readPool = await readOnly.autoSetup(pool);
+  // No usable DATABASE_READONLY_URL: create the SELECT-only role through this connection (must run before the lock below).
+  // A URL that logs in as the owner (the same user as DATABASE_URL) can write, so it is ignored.
+  let handMade = !!readPool;
+  const useAutomaticRole = async why => {
+    console.error(why);
+    if (readPool) await readPool.end().catch(() => {});
+    readPool = await readOnly.autoSetup(pool, process.env, true);
+    handMade = false;
+  };
+  if (readPool && readOnly.sameLogin()) await useAutomaticRole('DATABASE_READONLY_URL uses the same database user as DATABASE_URL, which can write: ignoring it. Remove it from the settings.');
+  else if (!readPool) readPool = await readOnly.autoSetup(pool);
   // Close the private tables to the read-only role, then report whether that connection is safe to use
-  try {
+  const lockAndVerify = async () => {
     await pool.query(readOnly.LOCK_SQL);
     if (readPool) { await readOnly.verifyReadOnly(readPool); console.log('Read-only connection verified.'); }
-  } catch (err) { console.error('Read-only check failed:', err.message || err.code); }
+  };
+  try { await lockAndVerify(); }
+  catch (err) {
+    console.error('Read-only check failed:', err.message || err.code);
+    if (handMade) {   // the URL that was given is not read-only: fall back to the automatic role
+      await useAutomaticRole('The DATABASE_READONLY_URL that was given is not read-only: trying the automatic role instead.');
+      try { await lockAndVerify(); } catch (err2) { console.error('Read-only check failed:', err2.message || err2.code); }
+    }
+  }
   const host = listenHost();
   app.listen(port, host, err => {
     if (err) { console.error('Could not start:', err.message); process.exit(1); }
