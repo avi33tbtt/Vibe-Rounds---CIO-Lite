@@ -13,6 +13,7 @@ const customRoutes = require('./routes-custom');
 const savedRoutes = require('./routes-saved');
 const chatRoutes = require('./routes-chats');
 const populationRoutes = require('./routes-population');
+const explorerRoutes = require('./routes-explorer');
 const importRoutes = require('./routes-import');
 const { passwordGate } = importRoutes;
 const { STARTUP_SQL } = require('./schema');
@@ -38,6 +39,7 @@ syntheticRoutes.register(app);
 llm.register(app);
 customRoutes.register(app, () => readPool);
 populationRoutes.register(app, () => readPool, pool);
+explorerRoutes.register(app, () => readPool);
 savedRoutes.register(app, pool);
 chatRoutes.register(app, pool);
 

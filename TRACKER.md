@@ -48,7 +48,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Patient data explorer (M, split)
-- [ ] E01a (S) Routes: `/api/explorer/patients` and `/api/explorer/patient` on the chosen population
 - [ ] E01b (S) UI: patient search, paging, open a record, overview and list tabs
 - [ ] E01c (S) UI: timeline, lab trends, download patient JSON
 
