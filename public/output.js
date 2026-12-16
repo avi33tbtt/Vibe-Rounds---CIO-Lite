@@ -13,6 +13,22 @@
   const isNumber = v => v !== null && v !== '' && typeof v !== 'boolean' && Number.isFinite(Number(v));
   const cell = v => (v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
 
+  // ---- CSV, built in the browser from the rows already shown ----
+  // A text cell that a spreadsheet would run as a formula gets a leading apostrophe; plain numbers stay numbers
+  function csvCell(v) {
+    let s = cell(v);
+    if (/^[=+\-@\t\r]/.test(s) && !isNumber(s)) s = "'" + s;
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  const toCsv = (columns, rows) => [columns, ...rows.map(r => columns.map(c => r[c]))].map(line => line.map(csvCell).join(',')).join('\r\n') + '\r\n';
+
+  function saveFile(name, type, text) {
+    const url = URL.createObjectURL(new Blob([text], { type })), a = el('a');
+    a.href = url; a.download = name;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   function table(run) {
     const t = el('table'), head = el('tr');
     run.columns.forEach(c => head.append(el('th', c)));
@@ -24,7 +40,16 @@
     });
     const wrap = el('div', undefined, 'table-wrap');
     wrap.append(t);
-    return wrap;
+    // Every output table comes with its own download button
+    const csv = el('button', 'Download CSV', 'btn-small');
+    csv.type = 'button';
+    csv.addEventListener('click', () => {
+      const slug = String(run.title).replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'table';
+      saveFile('run-' + run.n + '-' + slug + '.csv', 'text/csv;charset=utf-8', '\ufeff' + toCsv(run.columns, run.rows));   // BOM: Excel then reads UTF-8
+    });
+    const block = el('div', undefined, 'table-block');
+    block.append(wrap, csv);
+    return block;
   }
 
   function chart(run) {
@@ -167,11 +192,7 @@
   function download() {
     const data = { format: FORMAT, version: 1, exported_at: new Date().toISOString(), run_count: runs.length,
       runs: runs.map(r => ({ n: r.n, title: r.title, ran_at: r.ranAt, mode: r.mode, sql: r.sql, patients: r.patients, population: r.population, as_of: r.asOf, columns: r.columns, rows: r.rows, truncated: r.truncated })) };
-    const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
-    const a = el('a');
-    a.href = url; a.download = 'cio-lite-output-' + new Date().toISOString().slice(0, 10) + '.json';
-    document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    saveFile('cio-lite-output-' + new Date().toISOString().slice(0, 10) + '.json', 'application/json', JSON.stringify(data));
     say('success', 'Downloaded ' + runs.length + ' run' + (runs.length === 1 ? '' : 's') + '.');
   }
 

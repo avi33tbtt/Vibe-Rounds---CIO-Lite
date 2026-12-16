@@ -42,7 +42,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Output and chat (S each)
-- [ ] O01 (S) Output section: Download CSV button on every output table (`public/output.js`)
 - [ ] O02a (S) Save chat: `saved_chats` table and routes (list, save, open, delete), closed to the read-only role
 - [ ] O02b (S) Save chat: UI in Ask in plain English (Save chat, saved list, open and continue, delete)
 

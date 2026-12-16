@@ -90,6 +90,7 @@ textarea{font:inherit;width:100%;background:var(--surface);border:1px solid var(
 .btn-small{padding:2px 8px;font-size:12px}
 [hidden]{display:none!important}
 .table-wrap{overflow:auto;max-height:420px;margin-top:12px}
+.table-block>button{margin-top:6px}
 #cqChart{margin-top:8px}
 .bar-row{display:grid;grid-template-columns:minmax(80px,220px) 1fr auto;gap:10px;align-items:center;font-size:12.5px;margin:3px 0}
 .bar-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
