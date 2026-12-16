@@ -42,7 +42,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Output and chat (S each)
-- [ ] O02a (S) Save chat: `saved_chats` table and routes (list, save, open, delete), closed to the read-only role
 - [ ] O02b (S) Save chat: UI in Ask in plain English (Save chat, saved list, open and continue, delete)
 
 ### Population / batch (M, split)
