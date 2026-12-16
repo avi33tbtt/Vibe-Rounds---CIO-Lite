@@ -28,3 +28,4 @@ Tasks move here from [TRACKER.md](TRACKER.md) when finished.
 | 2026-12-16 | T07f | `import-send.js`: chunked send to database | commit `T07f`; cohort button left out; stops if the import password is refused |
 | 2026-12-16 | T08 | End-to-end run with a small synthetic bundle: login, initialize, import | commit `T08`; login, initialize, import on PostgreSQL 16; fixed urn:uuid patient links in the explorer and the timeline filter |
 | 2026-12-16 | T09 | README: local run and deploy settings | commit `T09`; all tracker tasks done |
+| 2026-12-16 | A01a | `synthetic.js`, `synthetic-insurance.js`, `terminology.js`, `routes-synthetic.js`: `/api/synthetic/generate` | commit `A01a`; output identical to source for 7 option sets; ABDM format and disease modules left out |
