@@ -33,7 +33,7 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Import tab (L, split)
-- [ ] T07f (S) `import-send.js`: chunked send to database
+All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Finish
 - [ ] T08 (S) End-to-end run with a small synthetic bundle: login, initialize, import
