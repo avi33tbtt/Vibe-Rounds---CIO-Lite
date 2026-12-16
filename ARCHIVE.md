@@ -38,3 +38,4 @@ Tasks move here from [TRACKER.md](TRACKER.md) when finished.
 | 2026-12-16 | A05d-a | Output section (`public/output.js`): each plain-English run kept as a card with table and chart, newest on top, empty note, count | commit `A05d-a`; DOM-tested with jsdom; all text set with textContent |
 | 2026-12-16 | A05d-b | Output section: Hide all charts / tables, per-run hide and Remove, Clear output | commit `A05d-b`; DOM-tested with jsdom; new runs follow the "all" switches |
 | 2026-12-16 | R01 | `render.yaml` Blueprint: database, web service, `ADMIN_EMAIL`; passwords asked for in Render, not stored | commit `A05d-b` |
+| 2026-12-16 | A05d-c | Output section: Download output JSON, Upload output JSON | commit `A05d-c`; round trip tested with jsdom; file checked before drawing, 50 MB and 500-run limits, bad runs skipped; A05d complete |

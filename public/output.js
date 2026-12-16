@@ -82,6 +82,7 @@
     a.append(head);
     const when = new Date(run.ranAt).toLocaleString();
     const parts = [run.mode.toUpperCase(), run.patients.toLocaleString() + ' patients', run.population, 'data as of ' + run.asOf, when];
+    if (run.tag) parts.push(run.tag);
     a.append(el('p', parts.join(' · '), 'an-muted'));
     run.chartEl = chart(run);
     if (run.chartEl) a.append(run.chartEl);
@@ -115,28 +116,73 @@
   function refresh() {
     $('outCharts').textContent = (hidden.charts ? 'Show' : 'Hide') + ' all charts';
     $('outTables').textContent = (hidden.tables ? 'Show' : 'Hide') + ' all tables';
-    ['outCharts', 'outTables', 'outClear'].forEach(id => { $(id).disabled = !runs.length; });
+    ['outCharts', 'outTables', 'outClear', 'outDownload'].forEach(id => { $(id).disabled = !runs.length; });
     $('outEmpty').hidden = runs.length > 0;
     $('outCount').textContent = runs.length ? '(' + runs.length + ' run' + (runs.length === 1 ? '' : 's') + ')' : '';
   }
 
   // result is the reply of /api/analytics/custom/run
-  function addRun(result) {
+  function addRun(result, meta) {
+    meta = meta || {};
     const run = {
-      n: ++seq, title: result.title, ranAt: new Date().toISOString(), mode: result.mode,
+      n: ++seq, title: result.title, ranAt: meta.ranAt || new Date().toISOString(), tag: meta.tag, mode: result.mode,
       patients: result.scope.patients, population: result.scope.batches.join(', '), asOf: result.scope.asOf,
       columns: result.columns, rows: result.rows, truncated: !!result.truncated,
       hide: { charts: hidden.charts, tables: hidden.tables }   // a new run follows the 'all' switches
     };
     run.el = card(run);
     apply(run);
-    runs.unshift(run);
-    $('outRuns').prepend(run.el);
+    if (meta.append) { runs.push(run); $('outRuns').append(run.el); } else { runs.unshift(run); $('outRuns').prepend(run.el); }
     $('outputSection').open = true;
     refresh();
     return run;
   }
 
+  // ---- Download / upload ----
+  const FORMAT = 'cio-lite-output', MAX_FILE = 50 * 1024 * 1024, MAX_RUNS = 500;
+  const say = (kind, text) => { $('outStatus').className = 'status-output ' + kind; $('outStatus').textContent = text; };
+  const str = (v, max) => String(v == null ? '' : v).slice(0, max);
+
+  function download() {
+    const data = { format: FORMAT, version: 1, exported_at: new Date().toISOString(), run_count: runs.length,
+      runs: runs.map(r => ({ n: r.n, title: r.title, ran_at: r.ranAt, mode: r.mode, patients: r.patients, population: r.population, as_of: r.asOf, columns: r.columns, rows: r.rows, truncated: r.truncated })) };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+    const a = el('a');
+    a.href = url; a.download = 'cio-lite-output-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    say('success', 'Downloaded ' + runs.length + ' run' + (runs.length === 1 ? '' : 's') + '.');
+  }
+
+  // A file is checked before anything is drawn; a run that does not fit the shape is skipped
+  function runFrom(r) {
+    if (!r || typeof r !== 'object' || !Array.isArray(r.columns) || !Array.isArray(r.rows)) return null;
+    const columns = r.columns.map(c => str(c, 200));
+    const rows = r.rows.filter(x => x && typeof x === 'object' && !Array.isArray(x)).slice(0, 10000);
+    const patients = Number(r.patients), when = new Date(r.ran_at);
+    return { result: { title: str(r.title || 'Run', 200), mode: ['v1', 'v2', 'v4'].includes(r.mode) ? r.mode : 'v2', columns, rows, truncated: !!r.truncated,
+      scope: { patients: Number.isFinite(patients) ? patients : 0, batches: [str(r.population, 300)], asOf: str(r.as_of, 40) } },
+      meta: { ranAt: isNaN(when) ? new Date().toISOString() : when.toISOString(), tag: 'uploaded', append: true } };
+  }
+
+  async function upload(input) {
+    const f = input.files && input.files[0];
+    input.value = '';
+    if (!f) return;
+    try {
+      if (f.size > MAX_FILE) throw new Error('That file is too large (50 MB limit).');
+      const d = JSON.parse(await f.text());
+      if (!d || d.format !== FORMAT || !Array.isArray(d.runs)) throw new Error('This is not an output file downloaded from this section.');
+      let n = 0, bad = 0;
+      // The file lists newest first, so adding at the end keeps its order below any runs already here
+      d.runs.slice(0, MAX_RUNS).forEach(r => { const x = runFrom(r); if (x) { addRun(x.result, x.meta); n++; } else bad++; });
+      say(n ? 'success' : 'error', 'Loaded ' + n + ' run' + (n === 1 ? '' : 's') + ' from ' + f.name + (bad ? ' (' + bad + ' skipped)' : '') + '.');
+    } catch (e) { say('error', 'Could not load the file: ' + e.message); }
+  }
+
+  $('outDownload').addEventListener('click', download);
+  $('outUpload').addEventListener('click', () => $('outFile').click());
+  $('outFile').addEventListener('change', e => upload(e.target));
   $('outCharts').addEventListener('click', () => setAll('charts'));
   $('outTables').addEventListener('click', () => setAll('tables'));
   $('outClear').addEventListener('click', () => {

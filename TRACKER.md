@@ -39,7 +39,7 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Analytics tab
-- [ ] A05d-c (S) Output section: Download output JSON and Upload output JSON
+All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ## Later
 Deferred: "do next" skips these until asked.
