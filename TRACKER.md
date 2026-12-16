@@ -59,6 +59,14 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 ### V3 / V5 modes (M, split; needs Code enrichment)
 - [ ] M01c (S) Compare V2 / V3 and V4 / V5 for a plain-English query, side by side with the difference (with CSV)
 
+### Reference ranges tab (L, split)
+- [ ] R01a (S) Server: `lab-ranges.js` with self-test; lab limit table and settings in the start-up schema
+- [ ] R01b (S) Routes: list, settings switches, add / delete a range, lab units
+- [ ] R01c (S) Routes: CSV export and import (preview, then save)
+- [ ] R01d (S) UI: Reference ranges tab (list, add / edit / delete, reset, switches)
+- [ ] R01e (S) UI: CSV download, preview and import
+- [ ] R01f (S) Patient explorer: flag lab results with these ranges
+
 ## Later
 Deferred: "do next" skips these until asked.
 - [ ] A05e (S) Output section: Save / Open saved session (needs a sessions table and routes). Left out of A05d on purpose

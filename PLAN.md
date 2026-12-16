@@ -41,7 +41,7 @@ public/          login.html, index.html, styles.css, app.js, database.js,
 The source keeps most of this in two very large files. Splitting them keeps each task small.
 
 ## Left out of Lite
-Audit log, the analytics catalog, cohorts, dashboard, research, patterns, reference ranges, marketplace, case-file check, EHR connector, terminology loading, FHIR connector token, saved sessions, read-only database role.
+Audit log, the analytics catalog, cohorts, dashboard, research, patterns, marketplace, case-file check, EHR connector, terminology loading, FHIR connector token, saved sessions, read-only database role.
 
 Things the source code touches that must be removed while copying: `audit` calls (pass `null`), `sanitizeBatchId` and reserved-batch helpers (copy only what import needs), case-file and marketplace markup.
 
@@ -69,6 +69,17 @@ Source commit for this section: `433ff95` (the line numbers above still refer to
 ### New features (not in the source)
 - **Save chat** (Ask in plain English): name and save the current conversation (mode, messages, proposed queries), then list, open (to read or continue) and delete. Kept in the database, private to each user, closed to the read-only role, the same pattern as `saved_queries`. Chat text only, never result rows. The server's chat limits still apply when a saved chat is continued.
 - **Download CSV**: a button on every table in the Output section, including tables added later (drill-down, comparison). Built in the browser from the rows already shown; quoted properly, UTF-8, and cells starting with `=`, `+`, `-` or `@` are neutralised so spreadsheets do not run them (plain numbers stay numbers).
+
+## Reference ranges tab (added 2026-12-17)
+Copy the source's Reference ranges tab: the normal ranges used to flag lab results as low, normal or high. Source commit `433ff95`. Line numbers are starting points; read around them.
+
+| Part | Source | What to take | Fit to Lite |
+|---|---|---|---|
+| Rules and demo defaults | `lab-ranges.js` (whole file, about 410 lines), `lab-ranges.test.js`, `lab-ranges-d.test.js` | Ranges by unit, sex and age, demo defaults (not clinician reviewed), unit conversion, CSV rules | Self-test with `--selftest`, like the other modules |
+| Storage | `server.js` `concept_overrides` (about line 350), `app_settings` | Lab limit rows; switches `lab_ranges_use_demo`, `lab_ranges_convert` | Lab limits only (no risky pair, chronic or first line kinds). Both tables stay closed to the read-only role |
+| Routes | `evidence.js` overrides section (from about line 1164) | `/api/lab-ranges`, `.../settings`, `.../export.csv`, `.../import`, `/api/lab-units`, `/api/overrides` (add, delete) | No audit log. Changes are for administrators; anyone signed in can read |
+| Tab | `index.html` `#tab12` (about 3895-3936) and its script (about 11763-11935) | List, add / edit / delete, reset to default, switches, CSV download, preview and import | New tab, data text set with `textContent` |
+| Flags | Patient explorer flag order (`evidence.js` `patientExplorer`) | Order: range set on the tab, range on the result, the result's own H / L flag, demo default, dictionary limit; a different unit is not judged | Lite's patient explorer only: the analytics catalog is left out |
 
 ## Settings (`.env`)
 `PORT`, `DATABASE_URL` or `DB_USER` / `DB_HOST` / `DB_NAME` / `DB_PASSWORD` / `DB_PORT`, `DB_SSL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (12+ characters), `IMPORT_PASSWORD`, `SESSION_HOURS`, `HOST`, `COHORT_ALLOWED_HOSTS`, `IMPORT_MAX_BYTES`.
