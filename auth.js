@@ -129,8 +129,11 @@ const normPath = p => p.toLowerCase().replace(/\/+$/, '') || '/';
 const requiredPermission = (method, p) => {
   // Deleting imported data is for those who may import it
   if (method === 'DELETE' && /^\/api\/(batches|batch-groups)\//.test(normPath(p))) return 'data:import';
+  // Changing reference ranges is for administrators; anyone signed in can read them
+  if (method === 'DELETE' && /^\/api\/overrides\//.test(normPath(p))) return 'settings:write';
   if (method !== 'POST') return 'app:access';
   if (/^\/api\/(import-fhir|init-schema)$/.test(normPath(p))) return 'data:import';
+  if (/^\/api\/(overrides|lab-ranges\/settings|lab-ranges\/import)$/.test(normPath(p))) return 'settings:write';
   return /^\/api\/llm\//.test(normPath(p)) ? 'settings:write' : 'app:access';   // only administrators hold it
 };
 

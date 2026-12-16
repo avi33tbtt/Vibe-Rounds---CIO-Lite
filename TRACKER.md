@@ -60,11 +60,22 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Reference ranges tab (L, split)
-- [ ] R01b (S) Routes: list, settings switches, add / delete a range, lab units
 - [ ] R01c (S) Routes: CSV export and import (preview, then save)
 - [ ] R01d (S) UI: Reference ranges tab (list, add / edit / delete, reset, switches)
 - [ ] R01e (S) UI: CSV download, preview and import
 - [ ] R01f (S) Patient explorer: flag lab results with these ranges
+
+### Analytics tab order (S)
+- [ ] UI01 (S) Reorder the Analytics tab sections: AI settings, Generate synthetic data, Population / batch, Patient data explorer, Code enrichment (V3 / V5), Saved chats, Saved queries, Ask in plain English, Output (see PLAN.md "Analytics tab order"; cohort sections are inserted by H01f and H01g)
+
+### Cohorts (L, split)
+- [ ] H01a (S) Server: `cohorts` table (start-up schema, closed to the read-only role and the SQL guard); `cohort-criteria.js` (criteria check, copied from the source `prepareCriteria`) with self-test
+- [ ] H01b (S) Routes: list, get, create (becomes the active one), edit, delete; one population per cohort (`routes-cohorts.js`)
+- [ ] H01c (S) Routes: activate, deactivate, rebind (orphan cohort, population deleted)
+- [ ] H01d (S) Scope: the active cohort narrows `buildScope` (`custom-views.js`): plain-English runs, drill-down, compare; the scope in Output names the cohort
+- [ ] H01e (S) Scope: the active cohort also limits Population details, Patient data explorer and Code enrichment
+- [ ] H01f (S) UI: "Create a cohort" section (name, description, criteria, population from the picker, Create, Refresh), placed after Population / batch
+- [ ] H01g (S) UI: "Existing cohorts" section and active cohort bar (list, patient count, activate, deactivate, rebind, delete), placed after Create a cohort
 
 ## Later
 Deferred: "do next" skips these until asked.

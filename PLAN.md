@@ -41,7 +41,7 @@ public/          login.html, index.html, styles.css, app.js, database.js,
 The source keeps most of this in two very large files. Splitting them keeps each task small.
 
 ## Left out of Lite
-Audit log, the analytics catalog, cohorts, dashboard, research, patterns, marketplace, case-file check, EHR connector, terminology loading, FHIR connector token, saved sessions, read-only database role.
+Audit log, the analytics catalog, dashboard, research, patterns, marketplace, case-file check, EHR connector, terminology loading, FHIR connector token, saved sessions, read-only database role.
 
 Things the source code touches that must be removed while copying: `audit` calls (pass `null`), `sanitizeBatchId` and reserved-batch helpers (copy only what import needs), case-file and marketplace markup.
 
@@ -80,6 +80,21 @@ Copy the source's Reference ranges tab: the normal ranges used to flag lab resul
 | Routes | `evidence.js` overrides section (from about line 1164) | `/api/lab-ranges`, `.../settings`, `.../export.csv`, `.../import`, `/api/lab-units`, `/api/overrides` (add, delete) | No audit log. Changes are for administrators; anyone signed in can read |
 | Tab | `index.html` `#tab12` (about 3895-3936) and its script (about 11763-11935) | List, add / edit / delete, reset to default, switches, CSV download, preview and import | New tab, data text set with `textContent` |
 | Flags | Patient explorer flag order (`evidence.js` `patientExplorer`) | Order: range set on the tab, range on the result, the result's own H / L flag, demo default, dictionary limit; a different unit is not judged | Lite's patient explorer only: the analytics catalog is left out |
+
+## Cohorts (added 2026-12-17)
+Copy the source's "Create a cohort" and "Existing cohorts" sections. A cohort is a saved subset of one population (a batch or a batch group), described by a SQL WHERE clause on the patients. One cohort is active at a time and limits what the Analytics tab shows. Source commit `433ff95`. Line numbers are starting points; read around them. This replaces the earlier "No cohorts" notes in the tables above.
+
+| Part | Source | What to take | Fit to Lite |
+|---|---|---|---|
+| Storage | `server.js` `cohorts` table (about line 322) | `id`, `name`, `description`, `criteria_sql`, `population_scope`, `is_active`, timestamps | Closed to the read-only role and the SQL guard. Add `created_by` (signed-in user) |
+| Criteria check | `security.js` `sqlGuard.prepareCriteria`; `cohort-store.js` | Comments removed, one WHERE clause only, no write words, no private tables; the comment-free text is what is stored | Copy with a self-test. The criteria run only on the read-only connection |
+| Routes | `server.js` `/api/cohorts` (1032-1180) | List, get, create (becomes the active one), edit, delete, activate, deactivate, rebind | A cohort belongs to one existing population for its whole life; an orphan (population deleted) cannot be activated until rebound. No audit log. Any signed-in administrator |
+| Scope | `analytics.js` scope with cohort (`cohortId`); `population.js` | The active cohort narrows the patients in `buildScope` | One place (`custom-views.js` `buildScope`) so Ask in plain English, drill-down, Patient data explorer, Code enrichment and Population details all follow it. The scope shown in Output names the cohort |
+| Create a cohort | `index.html` `Create a cohort` (about 2244-2266) and script (about 5689-5760) | Name, description, criteria box, Create Custom Cohort, Refresh List | Population comes from the Population / batch picker. "Build Code Query" is left out |
+| Existing cohorts | `index.html` `Existing Cohorts` and `activeCohortBar` (about 2267-2271) and script (about 5761-5850, 6989-7130) | Active cohort bar, table with patient count, activate, deactivate, rebind, delete | Text set with `textContent`. "Measures a cohort can feed" is left out (needs the catalog) |
+
+## Analytics tab order (added 2026-12-17)
+Sections on the Analytics tab, top to bottom: **AI settings, Generate synthetic data, Population / batch, Create a cohort, Existing cohorts, Patient data explorer, Code enrichment (V3 / V5), Saved chats, Saved queries, Ask in plain English, Output.** Only the order changes; nothing inside a section changes. The two cohort sections take their place when they are built (task UI01 does the existing sections now; the cohort tasks insert theirs at the right spot).
 
 ## Settings (`.env`)
 `PORT`, `DATABASE_URL` or `DB_USER` / `DB_HOST` / `DB_NAME` / `DB_PASSWORD` / `DB_PORT`, `DB_SSL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (12+ characters), `IMPORT_PASSWORD`, `SESSION_HOURS`, `HOST`, `COHORT_ALLOWED_HOSTS`, `IMPORT_MAX_BYTES`.
