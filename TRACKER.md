@@ -36,5 +36,4 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Finish
-- [ ] T08 (S) End-to-end run with a small synthetic bundle: login, initialize, import
 - [ ] T09 (S) README: local run and deploy settings

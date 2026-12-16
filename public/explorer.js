@@ -260,9 +260,12 @@ function renderAllergies(data, term) {
 }
 
 function renderTimeline(data, term) {
-    const patients = (data.samplePatients || []).filter(p =>
+    let patients = (data.samplePatients || []).filter(p =>
         Object.values(p).some(v => String(v).toLowerCase().includes(term))
     );
+    // a search that is exactly one patient's id shows only that patient
+    const exact = patients.filter(p => String(p.id).toLowerCase() === term);
+    if (exact.length) patients = exact;
     if (patients.length === 0) return '<p class="info" style="padding:10px;">No patients available to view timeline.</p>';
     let html = '';
     patients.forEach(p => {

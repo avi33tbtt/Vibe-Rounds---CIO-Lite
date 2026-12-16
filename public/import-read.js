@@ -417,7 +417,7 @@ function processFhirData(data) {
                         code: code?.code || 'unknown',
                         codeSystem: code?.system || 'unknown',
                         display: code?.display || resource.code?.text || 'No description',
-                        patientId: resource.subject?.reference?.replace('Patient/', '') || 'unknown'
+                        patientId: resource.subject?.reference?.replace(/^urn:uuid:|^Patient\//, '') || 'unknown'
                     });
                 }
                 break;
@@ -435,7 +435,7 @@ function processFhirData(data) {
                         display: code?.display || resource.code?.text || 'No description',
                         value: value,
                         unit: unit,
-                        patientId: resource.subject?.reference?.replace('Patient/', '') || 'unknown',
+                        patientId: resource.subject?.reference?.replace(/^urn:uuid:|^Patient\//, '') || 'unknown',
                         effectiveDate: resource.effectiveDateTime || resource.issued || null
                     });
                 }
@@ -451,7 +451,7 @@ function processFhirData(data) {
                         code: code?.code || 'unknown',
                         codeSystem: code?.system || 'unknown',
                         display: code?.display || resource.medicationCodeableConcept?.text || 'No description',
-                        patientId: resource.subject?.reference?.replace('Patient/', '') || 'unknown',
+                        patientId: resource.subject?.reference?.replace(/^urn:uuid:|^Patient\//, '') || 'unknown',
                         prescribedDate: resource.effectiveDateTime || resource.authoredOn || null
                     });
                 }
@@ -466,7 +466,7 @@ function processFhirData(data) {
                         type: type?.code || 'unknown',
                         codeSystem: type?.system || 'unknown',
                         display: type?.display || resource.type?.[0]?.text || 'No description',
-                        patientId: resource.subject?.reference?.replace('Patient/', '') || 'unknown',
+                        patientId: resource.subject?.reference?.replace(/^urn:uuid:|^Patient\//, '') || 'unknown',
                         startDate: resource.period?.start || resource.start || 'N/A'
                     });
                 }
@@ -481,7 +481,7 @@ function processFhirData(data) {
                         code: code?.code || 'unknown',
                         codeSystem: code?.system || 'unknown',
                         display: code?.display || resource.code?.text || 'No description',
-                        patientId: resource.subject?.reference?.replace('Patient/', '') || 'unknown',
+                        patientId: resource.subject?.reference?.replace(/^urn:uuid:|^Patient\//, '') || 'unknown',
                         performedDate: resource.performedDateTime || resource.performedPeriod?.start || 'N/A'
                     });
                 }
@@ -496,7 +496,7 @@ function processFhirData(data) {
                         code: code?.code || 'unknown',
                         codeSystem: code?.system || 'unknown',
                         display: code?.display || resource.code?.text || 'No description',
-                        patientId: resource.patient?.reference?.replace('Patient/', '') || 'unknown',
+                        patientId: resource.patient?.reference?.replace(/^urn:uuid:|^Patient\//, '') || 'unknown',
                         reaction: resource.reaction?.[0]?.manifestation?.[0]?.coding?.[0]?.display || 'Not specified',
                         onsetDate: resource.onsetDateTime || resource.onsetPeriod?.start || 'N/A'
                     });
