@@ -16,6 +16,10 @@ npm start
 
 Open http://localhost:3001 and sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`. On the **Database** tab, click **Initialize database**. On the **Import data** tab, tick the confirmation, choose files, click **Extract and normalize**, then **Import to Database**. Initializing and importing ask for `IMPORT_PASSWORD`.
 
+## Ask in plain English
+
+On the **Analytics** tab: save a provider, key and model under **AI settings**, set up the read-only connection (`db-readonly.sql`), then type a question, check the drafted SQL and run it.
+
 ## Settings (`.env`)
 
 | Name | Meaning |

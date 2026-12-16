@@ -157,6 +157,29 @@
       </div>
       <div id="synStatus" class="status-output" role="status"></div>
     </details>
+    <details class="card" id="cqPanel">
+      <summary>Ask in plain English</summary>
+      <p class="an-muted">The AI model (see AI settings) writes a read-only query from your question. It gets the question, the table layout and demo codes, not patient records. Do not type patient identifiers into the question.</p>
+      <div class="form-grid">
+        <label>Population / batch<select id="cqBatch"><option value="">All batches</option></select></label>
+        <label>Method<select id="cqMode"><option value="v1">V1 · Text</option><option value="v2" selected>V2 · Codes</option><option value="v4">V4 · Codes + time</option></select></label>
+      </div>
+      <label class="stack">Question<textarea id="cqQuestion" rows="2" maxlength="600" placeholder="For example: how many patients with diabetes, by gender?"></textarea></label>
+      <div class="btn-row"><button type="button" id="cqDraft" class="btn-primary">Draft query</button></div>
+      <p id="cqExplain" class="an-muted"></p>
+      <label class="stack">Query (SQL, you can edit it)<textarea id="cqSql" rows="7" spellcheck="false"></textarea></label>
+      <div class="btn-row"><button type="button" id="cqRun">Run query</button></div>
+      <div id="cqStatus" class="status-output" role="status"></div>
+      <div id="cqResult" hidden>
+        <h3 id="cqTitle"></h3>
+        <p id="cqScope" class="an-muted"></p>
+        <div id="cqChartBox">
+          <label class="an-muted">Chart value <select id="cqValue"></select></label>
+          <div id="cqChart"></div>
+        </div>
+        <div class="table-wrap"><table id="cqTable"></table></div>
+      </div>
+    </details>
     <details class="card">
       <summary>AI settings <span id="llmSummary" class="an-muted"></span></summary>
       <p class="an-muted">Pick a provider and paste your own key. The key stays on the server, in memory only: it is not written to the database, and it is forgotten when the server restarts. To keep it, set it in <code>.env</code>. These settings apply to everyone who uses this server.</p>
@@ -181,5 +204,6 @@
 <script src="/import-send.js"></script>
 <script src="/analytics.js"></script>
 <script src="/ai-settings.js"></script>
+<script src="/custom.js"></script>
 </body>
 </html>
