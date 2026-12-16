@@ -1,13 +1,18 @@
 'use strict';
-// Code enrichment (V3 / V5): codes for records that have text but no source code. This file has the coverage report (C01a).
+// Code enrichment (V3 / V5): codes for records that have text but no source code: coverage report (C01a), candidate codes (C01b).
 // Taken from VibeRounds-Clinical-Analytics-App (analytics.js enrichmentCoverage and text keys, commit 433ff95). Cohorts are left out.
 //
 //   GET /api/enrichment/coverage?domain=dx|rx|ob|pr|al|im[&population=][&only=uncoded|all][&limit=200][&offset=0]
 //        -> { domain, only, scope, totals, strings: [{ text_key, records, patients, source_coded_records, uncoded_records, has_source_code, enrichment }], limit, offset, truncated }
-//   Counts and strings only, never patient ids. Read-only transaction on the verified read-only connection.
+//   Counts and strings only, never patient ids.
+//
+//   POST /api/enrichment/candidates  { domain, strings: [ up to 100 ] }   (candidates.js)
+//        -> { domain, results: [ { text_key, status: 'candidates'|'unverified', candidates: [ { system, code, display, score, source, in_data? } ] } ], counts, sources }
+// Read-only transaction on the verified read-only connection.
 
 const { verifyReadOnly } = require('./readonly');
 const { buildScope } = require('./custom-views');
+const candidates = require('./candidates');
 
 // ---- text keys: ONE normalisation, to be shared by the coverage report and the V3 / V5 join ----
 // text_key = lower-case, trimmed, runs of white space collapsed to one space, at most 500 characters; empty becomes NULL.
@@ -61,8 +66,17 @@ async function coverage(db, query) {
 }
 
 // readPool is a pool, or a function returning it (the pool may be made after start-up)
-function register(app, readPoolOrGetter) {
+function register(app, readPoolOrGetter, pool) {
   const getPool = typeof readPoolOrGetter === 'function' ? readPoolOrGetter : () => readPoolOrGetter;
+  // Reference tables only, so the main connection (the read-only role has no right to the optional snomed_* tables)
+  app.post('/api/enrichment/candidates', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try { res.json({ success: true, ...(await candidates.lookup(pool, req.body || {})) }); }
+    catch (e) {
+      console.error('Enrichment candidates failed:', e.status ? e.message : (e.code || 'error'));
+      res.status(e.status || 500).json({ success: false, error: e.status ? e.message : 'Candidate lookup failed' });
+    }
+  });
   app.get('/api/enrichment/coverage', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     try {

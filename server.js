@@ -41,7 +41,7 @@ llm.register(app);
 customRoutes.register(app, () => readPool);
 populationRoutes.register(app, () => readPool, pool);
 explorerRoutes.register(app, () => readPool);
-enrichmentRoutes.register(app, () => readPool);
+enrichmentRoutes.register(app, () => readPool, pool);
 savedRoutes.register(app, pool);
 chatRoutes.register(app, pool);
 
