@@ -30,7 +30,7 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Import API (L, split)
-- [ ] T06e (S) `/api/import-fhir`: coverage and EOB (`insurance-rows.js`), commit, response counts
+All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Import tab (L, split)
 - [ ] T07a (S) Markup: consent notice, file picker, progress, results area

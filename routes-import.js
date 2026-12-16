@@ -6,6 +6,7 @@ const { insuranceTablesSql } = require('./schema');
 const { from: copyFrom } = require('pg-copy-streams');
 const { pipeline } = require('stream/promises');
 const { Readable } = require('stream');
+const { coverageRow, claimRow, claimsCovered } = require('./insurance-rows');
 
 // Routes that write data. They need the data:import permission (sign-in gate) AND the import password.
 const GATED = new Set(['/api/import-fhir', '/api/init-schema']);
@@ -52,6 +53,7 @@ const safeTs = (v) => {
 };
 const safeNum = (v) => { if (v === null || v === undefined || v === '') return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
 const safeJson = (o) => JSON.stringify(o).replace(/\\u0000/g, '');
+const PAYER_SYSTEM = 'urn:vibe-rounds:payer-type';
 
 function register(app, pool) {
   // The body limit is IMPORT_MAX_BYTES (default 512 MB; the client sends small chunks), set in http.js
@@ -245,6 +247,7 @@ function register(app, pool) {
     };
     const skippedErrors = [];
     const DEFS = {
+      organization: { tbl: 'fhir_organization', ts: false, cols: ['fhir_resource_id','name','city','state','zip','phone','json_content','ingestion_batch_id'], upd: ['name','city','state','zip','phone','json_content'] },
       patient:      { tbl: 'fhir_patient',      ts: true,  cols: ['fhir_resource_id','fhir_resource_type','patient_id','gender','birth_date','address','json_content','ingestion_batch_id'], upd: ['gender','birth_date','address','json_content','ingestion_batch_id'] },
       diagnosis:    { tbl: 'fhir_diagnosis',    ts: true,  cols: ['fhir_resource_id','fhir_resource_type','patient_id','code','code_system','onset_date','json_content','ingestion_batch_id'], upd: ['patient_id','code','code_system','onset_date','json_content','ingestion_batch_id'] },
       observation:  { tbl: 'fhir_observation',  ts: true,  cols: ['fhir_resource_id','fhir_resource_type','patient_id','code','code_system','value','unit','effective_date','json_content','ingestion_batch_id'], upd: ['patient_id','code','code_system','value','unit','effective_date','json_content','ingestion_batch_id'] },
@@ -253,6 +256,8 @@ function register(app, pool) {
       procedure:    { tbl: 'fhir_procedure',    ts: true,  cols: ['fhir_resource_id','fhir_resource_type','patient_id','code','performed_date','json_content','ingestion_batch_id'], upd: ['patient_id','code','performed_date','json_content','ingestion_batch_id'] },
       immunization: { tbl: 'fhir_immunization', ts: true,  cols: ['fhir_resource_id','fhir_resource_type','patient_id','vaccine_code','occurrence_date','json_content','ingestion_batch_id'], upd: ['patient_id','vaccine_code','occurrence_date','json_content','ingestion_batch_id'] },
       allergy:      { tbl: 'fhir_allergy',      ts: true,  cols: ['fhir_resource_id','fhir_resource_type','patient_id','substance','reaction','severity','json_content','ingestion_batch_id'], upd: ['patient_id','substance','reaction','severity','json_content','ingestion_batch_id'] },
+      coverage:     { tbl: 'fhir_coverage',     ts: true,  cols: ['fhir_resource_id','fhir_resource_type','patient_id','status','payer_type_code','payer_type_system','payer_name','plan_name','period_start','period_end','json_content','ingestion_batch_id'], upd: ['patient_id','status','payer_type_code','payer_type_system','payer_name','plan_name','period_start','period_end','json_content','ingestion_batch_id'] },
+      eob:          { tbl: 'fhir_eob',          ts: true,  cols: ['fhir_resource_id','fhir_resource_type','patient_id','encounter_id','claim_type','status','outcome','service_start','service_end','payer_type_code','billed_amount','allowed_amount','paid_amount','patient_amount','currency','json_content','ingestion_batch_id'], upd: ['patient_id','encounter_id','claim_type','status','outcome','service_start','service_end','payer_type_code','billed_amount','allowed_amount','paid_amount','patient_amount','currency','json_content','ingestion_batch_id'] }
     };
     const upsertSet = (d) => d.upd.map(c => `${c} = EXCLUDED.${c}`).join(', ') + (d.ts ? ', imported_at = NOW()' : '');
     // Single-row upsert (safe mode)
@@ -294,6 +299,7 @@ function register(app, pool) {
       if (safe) await client.query(insertSql(DEFS[key]), vals);
       else buf[key].push(vals);
     };
+    const billedByEob = claimsCovered(bundle.entry);
     for (const entry of bundle.entry) {
       const resource = entry.resource;
       if (!resource || !resource.resourceType) continue;
@@ -307,6 +313,12 @@ function register(app, pool) {
       if (safe) await client.query('SAVEPOINT res_sp');
       try {
       switch (resourceType) {
+        case 'Organization': {
+          const addr = resource.address?.[0] || {};
+          await emit('organization', [resourceId, cleanStr(resource.name), cleanStr(addr.city), cleanStr(addr.state), cleanStr(addr.postalCode), cleanStr(resource.telecom?.[0]?.value), jsonContent, importBatchId]);
+          importedCounts.organizations++;
+          break;
+        }
         case 'Patient': {
           const gender = resource.gender || 'unknown';
           const birthDate = safeDate(resource.birthDate);
@@ -380,6 +392,23 @@ function register(app, pool) {
           importedCounts.allergies++;
           break;
         }
+        case 'Coverage': {
+          const c = coverageRow(resource, PAYER_SYSTEM);
+          if (!c) { importedCounts.skipped++; break; }
+          await emit('coverage', [resourceId, resourceType, c.patient_id, c.status, c.payer_type_code, c.payer_type_system, c.payer_name, c.plan_name, safeDate(c.period_start), safeDate(c.period_end), jsonContent, importBatchId]);
+          importedCounts.coverages++;
+          break;
+        }
+        case 'ExplanationOfBenefit':
+        case 'Claim': {
+          if (resourceType === 'Claim' && billedByEob.has(resourceId)) break;   // its ExplanationOfBenefit is stored instead
+          const c = claimRow(resource, PAYER_SYSTEM);
+          if (!c) { importedCounts.skipped++; break; }
+          const id = resourceType === 'Claim' ? `Claim/${resourceId}` : resourceId;
+          await emit('eob', [id, resourceType, c.patient_id, c.encounter_id, c.claim_type, c.status, c.outcome, safeTs(c.service_start), safeTs(c.service_end), c.payer_type_code, c.billed_amount, c.allowed_amount, c.paid_amount, c.patient_amount, c.currency, jsonContent, importBatchId]);
+          importedCounts.claims++;
+          break;
+        }
       }
       if (safe) await client.query('RELEASE SAVEPOINT res_sp');
       } catch (rowErr) {
@@ -404,6 +433,13 @@ function register(app, pool) {
       await client.query('ROLLBACK TO SAVEPOINT chunk_sp');
       await runAll(true);
     }
+    // A claim names its Coverage, not its payer type: copy the code over (also when the two arrived in different chunks).
+    await client.query(`UPDATE fhir_eob_${batchSuffix} e SET payer_type_code = c.payer_type_code FROM fhir_coverage_${batchSuffix} c
+      WHERE e.payer_type_code IS NULL AND c.payer_type_code IS NOT NULL AND c.patient_id = e.patient_id
+        AND c.fhir_resource_id = regexp_replace(COALESCE(
+          jsonb_path_query_first(e.json_content, '$.insurance[*] ? (@.focal == true).coverage.reference') #>> '{}',
+          e.json_content #>> '{insurance,0,coverage,reference}'), '^(urn:uuid:|.*Coverage/)', '')`);
+    
 
       await client.query('COMMIT');
       res.json({

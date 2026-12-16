@@ -19,3 +19,4 @@ Tasks move here from [TRACKER.md](TRACKER.md) when finished.
 | 2026-12-16 | T06b | `/api/import-fhir`: request checks, batch ID, per-batch table creation | commit `T06b`; tested on PostgreSQL 16; batch name limited to 30 characters |
 | 2026-12-16 | T06c | `/api/import-fhir`: patient, encounter, observation, diagnosis rows | commit `T06c`; tested on PostgreSQL 16 |
 | 2026-12-16 | T06d | `/api/import-fhir`: procedure, immunization, medication, allergy rows | commit `T06d`; tested; urn:uuid allergy patient references are now stripped like the others |
+| 2026-12-16 | T06e | `/api/import-fhir`: coverage and EOB (`insurance-rows.js`), commit, response counts | commit `T06e`; tested on PostgreSQL 16 |
