@@ -39,7 +39,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Analytics tab
-- [ ] A01b (S) Synthetic data: add the Analytics tab and its form; download and import as a batch
 - [ ] A02 (S) Connect to a FHIR server: server routes and host checks
 - [ ] A03 (S) Connect to a FHIR server: UI
 - [ ] A04 (S) AI settings: routes and UI

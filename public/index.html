@@ -20,6 +20,7 @@
 <nav class="tabs" aria-label="Sections">
   <button type="button" class="tab active" data-tab="tab1">Database</button>
   <button type="button" class="tab" data-tab="tab4">Import data</button>
+  <button type="button" class="tab" data-tab="tab5">Analytics</button>
 </nav>
 <main class="tab-content">
   <section class="tab-panel active" id="tab1">
@@ -132,6 +133,31 @@
             </div>
         </div>
   </section>
+  <section class="tab-panel" id="tab5">
+    <div class="page-head"><h2>Analytics</h2></div>
+    <details class="card" open>
+      <summary>Generate synthetic data</summary>
+      <p class="an-muted">Creates made-up but clinically linked FHIR R4 patients with SNOMED CT, LOINC and RxNorm codes. The same seed and settings give the same patients on the same day. Large batches take a while to import.</p>
+      <div class="form-grid">
+        <label>Patients<input type="number" id="synCount" value="300" min="1" max="5000"></label>
+        <label>History (years)<input type="number" id="synYears" value="8" min="1" max="20"></label>
+        <label>Seed<input type="number" id="synSeed" value="42" ></label>
+        <label>Batch name<input type="text" id="synBatch" value="synthetic_42"></label>
+        <label>Codes<select id="synUncoded"><option value="none">Fully coded</option><option value="partial">Partly uncoded</option><option value="dx_only">Only diagnosis coded</option><option value="all">Fully uncoded</option></select></label>
+        <label>Payer mix<select id="synPayerMix"><option value="us_like">US-like</option><option value="public">Mostly public</option><option value="private">Mostly private</option></select></label>
+        <label>Uninsured % (under 65)<input type="number" id="synUninsured" min="0" max="100" placeholder="from mix"></label>
+        <label class="check"><input type="checkbox" id="synMessy"> Messy data (for testing)</label>
+        <label class="check"><input type="checkbox" id="synInpatient"> Inpatient detail</label>
+        <label class="check"><input type="checkbox" id="synEnrich"> Extra volume (admissions, AF, dialysis, conflicts)</label>
+        <label class="check"><input type="checkbox" id="synInsurance"> Insurance and claims (uses payer mix and uninsured %)</label>
+      </div>
+      <div class="btn-row">
+        <button type="button" id="synImportBtn" class="btn-primary">Generate and import as batch</button>
+        <button type="button" id="synDownloadBtn">Download bundle JSON</button>
+      </div>
+      <div id="synStatus" class="status-output" role="status"></div>
+    </details>
+  </section>
 </main>
 <script src="/app.js"></script>
 <script src="/database.js"></script>
@@ -139,5 +165,6 @@
 <script src="/import-results.js"></script>
 <script src="/explorer.js"></script>
 <script src="/import-send.js"></script>
+<script src="/analytics.js"></script>
 </body>
 </html>
