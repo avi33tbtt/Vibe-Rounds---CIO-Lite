@@ -27,10 +27,10 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Database tab (L, split)
-- [ ] T05c (S) Database tab markup and `database.js`: buttons, connected card
+All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Import API (L, split)
-- [ ] T06a (S) `routes-import.js`: import password gate and `data:import` permission; match the path with `normPath`
+- [ ] T06a (S) `routes-import.js`: import password gate and `data:import` permission; match the path with `normPath`; browser password prompt (moved from T07f, so Initialize keeps working)
 - [ ] T06b (S) `/api/import-fhir`: request checks, batch ID, per-batch table creation
 - [ ] T06c (S) `/api/import-fhir`: patient, encounter, observation, diagnosis rows
 - [ ] T06d (S) `/api/import-fhir`: procedure, immunization, medication, allergy rows
@@ -42,7 +42,7 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 - [ ] T07c (S) `import-results.js`: results, paging, download
 - [ ] T07d (S) `explorer.js`: toolbar, patients, conditions, observations, medications
 - [ ] T07e (S) `explorer.js`: encounters, procedures, allergies, timeline, patient detail
-- [ ] T07f (S) `import-send.js`: password prompt, chunked send to database
+- [ ] T07f (S) `import-send.js`: chunked send to database
 
 ### Finish
 - [ ] T08 (S) End-to-end run with a small synthetic bundle: login, initialize, import

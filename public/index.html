@@ -24,11 +24,22 @@
 <main class="tab-content">
   <section class="tab-panel active" id="tab1">
     <div class="page-head"><h2>Database connection</h2><p>CIO Lite keeps standardized FHIR data in PostgreSQL. Initialize the schema once, then check the connection before you import data.</p></div>
+    <div id="connCard" class="conn-card" hidden></div>
+    <details id="connTools" open>
+      <summary id="connToolsSum">Database tools</summary>
+      <div class="btn-row">
+        <button type="button" id="startDbBtn" class="btn-primary">Initialize database</button>
+        <button type="button" id="fetchBtn">Run test query</button>
+        <button type="button" id="infoBtn">Connection details</button>
+      </div>
+    </details>
+    <div id="result" role="status"></div>
   </section>
   <section class="tab-panel" id="tab4">
     <div class="page-head"><h2>Import data</h2></div>
   </section>
 </main>
 <script src="/app.js"></script>
+<script src="/database.js"></script>
 </body>
 </html>
