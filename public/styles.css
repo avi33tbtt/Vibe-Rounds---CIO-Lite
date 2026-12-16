@@ -85,6 +85,10 @@ textarea{font:inherit;width:100%;background:var(--surface);border:1px solid var(
 #cqSql{font:12.5px/1.5 ui-monospace,monospace}
 .run-card{border:1px solid var(--line);border-radius:var(--r-lg);padding:12px 14px;margin:10px 0}
 .bar-track{min-width:0}
+.run-card header{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center}
+.run-tools{display:flex;gap:6px}
+.btn-small{padding:2px 8px;font-size:12px}
+[hidden]{display:none!important}
 .table-wrap{overflow:auto;max-height:420px;margin-top:12px}
 #cqChart{margin-top:8px}
 .bar-row{display:grid;grid-template-columns:minmax(80px,220px) 1fr auto;gap:10px;align-items:center;font-size:12.5px;margin:3px 0}

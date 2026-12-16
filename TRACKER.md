@@ -39,7 +39,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Analytics tab
-- [ ] A05d-b (S) Output section: Hide all charts, Hide all tables, per-run hide and remove, Clear output
 - [ ] A05d-c (S) Output section: Download output JSON and Upload output JSON
 
 ## Later

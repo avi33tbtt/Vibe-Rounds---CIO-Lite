@@ -1,0 +1,26 @@
+# Render Blueprint: creates the database and the web service.
+# Secrets are not stored here (the repository is public): Render asks for them when the Blueprint is first applied,
+# or they can be set later under the service's Environment tab.
+databases:
+  - name: cio-lite-db
+    plan: free
+    databaseName: cio_lite
+
+services:
+  - type: web
+    name: cio-lite
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: cio-lite-db
+          property: connectionString
+      - key: ADMIN_EMAIL
+        value: own@example.com
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: IMPORT_PASSWORD
+        sync: false

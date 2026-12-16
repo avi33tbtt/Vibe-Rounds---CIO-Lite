@@ -43,6 +43,8 @@ On the **Analytics** tab: save a provider, key and model under **AI settings**, 
 
 ## Deploy (Render)
 
+Quickest: **New > Blueprint** on Render and pick this repository (`render.yaml`). Render asks for `ADMIN_PASSWORD` and `IMPORT_PASSWORD`; passwords are never kept in the repository. Or by hand:
+
 1. Create a PostgreSQL database and a Web Service from this repository.
 2. Build command `npm install`, start command `npm start`.
 3. Set `DATABASE_URL` (the database's internal URL), `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `IMPORT_PASSWORD`. Render sets `PORT`.

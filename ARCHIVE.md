@@ -36,3 +36,5 @@ Tasks move here from [TRACKER.md](TRACKER.md) when finished.
 | 2026-12-16 | A05c | Plain-English UI (`public/custom.js`): batch and mode pickers, editable SQL, table, bar chart | commit `A05c`; browser-tested on PostgreSQL 16 with a stand-in AI reply |
 | 2026-12-16 | A05d | Split into A05d-a, b, c; saved sessions (A05e) and AI next steps / insights (A05f) moved to Later | tracker only |
 | 2026-12-16 | A05d-a | Output section (`public/output.js`): each plain-English run kept as a card with table and chart, newest on top, empty note, count | commit `A05d-a`; DOM-tested with jsdom; all text set with textContent |
+| 2026-12-16 | A05d-b | Output section: Hide all charts / tables, per-run hide and Remove, Clear output | commit `A05d-b`; DOM-tested with jsdom; new runs follow the "all" switches |
+| 2026-12-16 | R01 | `render.yaml` Blueprint: database, web service, `ADMIN_EMAIL`; passwords asked for in Render, not stored | commit `A05d-b` |
