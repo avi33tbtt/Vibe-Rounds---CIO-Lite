@@ -31,3 +31,4 @@ Tasks move here from [TRACKER.md](TRACKER.md) when finished.
 | 2026-12-16 | A01a | `synthetic.js`, `synthetic-insurance.js`, `terminology.js`, `routes-synthetic.js`: `/api/synthetic/generate` | commit `A01a`; output identical to source for 7 option sets; ABDM format and disease modules left out |
 | 2026-12-16 | A01b | Analytics tab with synthetic data form (`public/analytics.js`): download, or import as a batch | commit `A01b`; browser-tested on PostgreSQL 16; imports in 5000-entry chunks |
 | 2026-12-16 | A04 | AI settings: `llm.js` routes, `public/ai-settings.js` | commit `A04`; key kept in memory, not in the database; saving and testing are administrator only |
+| 2026-12-16 | A05a | `sql-guard.js`, `readonly.js`, `db-readonly.sql` | commit `A05a`; tested on PostgreSQL 16; no fallback to the read/write connection; fixed two guard bypasses found in the source |

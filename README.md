@@ -33,6 +33,7 @@ Open http://localhost:3001 and sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`. 
 | `COHORT_ALLOWED_HOSTS` | Comma-separated host names the app answers to |
 | `LLM_PROVIDER` | `openrouter` (default), `openai`, `anthropic` or `gemini` |
 | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | Optional AI key and model for that provider |
+| `DATABASE_READONLY_URL` | SELECT-only connection for AI-written SQL; create the role with `db-readonly.sql`. `DB_RO_USER`, `DB_RO_PASSWORD` also work |
 | `IMPORT_MAX_BYTES` | Largest import request (default `512mb`) |
 | `JSON_MAX_BYTES` | Largest other request (default `1mb`) |
 

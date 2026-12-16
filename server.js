@@ -8,6 +8,7 @@ const auth = require('./auth');
 const dbRoutes = require('./routes-db');
 const syntheticRoutes = require('./routes-synthetic');
 const llm = require('./llm');
+const readOnly = require('./readonly');
 const importRoutes = require('./routes-import');
 const { passwordGate } = importRoutes;
 const { STARTUP_SQL } = require('./schema');
@@ -15,6 +16,7 @@ const { STARTUP_SQL } = require('./schema');
 const app = express();
 const port = parseInt(process.env.PORT || '3001', 10);   // Render sets PORT
 const pool = createPool();
+const readPool = readOnly.createReadPool();   // only for AI-written SQL
 // A path must match exactly, so a gate cannot be passed by writing /API/... or adding a slash
 app.set('case sensitive routing', true);
 app.set('strict routing', true);
@@ -49,6 +51,11 @@ async function start() {
   catch (err) { console.error('Sign-in set-up failed (fix this and restart):', err.message || err.code); }
   try { await pool.query(STARTUP_SQL); console.log('Database schema ready.'); }
   catch (err) { console.error('Schema set-up failed:', err.message || err.code); }
+  // Close the private tables to the read-only role, then report whether that connection is safe to use
+  try {
+    await pool.query(readOnly.LOCK_SQL);
+    if (readPool) { await readOnly.verifyReadOnly(readPool); console.log('Read-only connection verified.'); }
+  } catch (err) { console.error('Read-only check failed:', err.message || err.code); }
   const host = listenHost();
   app.listen(port, host, err => {
     if (err) { console.error('Could not start:', err.message); process.exit(1); }
@@ -58,4 +65,4 @@ async function start() {
 
 if (require.main === module) start();
 
-module.exports = { app, pool, start };
+module.exports = { app, pool, readPool, start };
