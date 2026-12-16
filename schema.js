@@ -184,6 +184,31 @@ const SCHEMA_SQL = `
 
 // Start-up: the hello-world messages table, then the schema
 const STARTUP_SQL = `
+      -- Code enrichment (V3 / V5): one decision per (domain, text_key), for all batches. Strings and codes only, no patient ids.
+      -- A code is optional while a row is only proposed; an approved or edited row must carry one.
+      CREATE TABLE IF NOT EXISTS code_enrichment (
+        id SERIAL PRIMARY KEY,
+        domain VARCHAR(2) NOT NULL CHECK (domain IN ('dx','rx','ob','pr','al','im')),
+        text_key VARCHAR(500) NOT NULL,
+        system VARCHAR(200),
+        code VARCHAR(100),
+        display VARCHAR(500),
+        assertion VARCHAR(10) NOT NULL DEFAULT 'confirmed' CHECK (assertion IN ('confirmed','suspected','negated')),
+        status VARCHAR(10) NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed','approved','edited','rejected')),
+        confidence NUMERIC(4,3) CHECK (confidence IS NULL OR (confidence >= 0 AND confidence <= 1)),
+        model VARCHAR(100),
+        prompt_version VARCHAR(40),
+        llm_pick JSONB,
+        bulk_approved BOOLEAN NOT NULL DEFAULT FALSE,
+        reviewed_by VARCHAR(255),
+        reviewed_at TIMESTAMP,
+        created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
+        UNIQUE (domain, text_key),
+        CHECK (status NOT IN ('approved','edited') OR (code IS NOT NULL AND system IS NOT NULL AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL))
+      );
+      CREATE INDEX IF NOT EXISTS idx_code_enrichment_status ON code_enrichment(status);
+
       -- Initialize messages table for hello world endpoint
       CREATE TABLE IF NOT EXISTS messages (
         id SERIAL PRIMARY KEY,

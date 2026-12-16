@@ -42,6 +42,8 @@ BEGIN
     FOREACH t IN ARRAY ARRAY[${PRIVATE_TABLES.map(t => `'${t}'`).join(', ')}] LOOP
       IF to_regclass('public.' || t) IS NOT NULL THEN EXECUTE format('REVOKE ALL ON public.%I FROM cio_readonly', t); END IF;
     END LOOP;
+    -- Code enrichment is read by the coverage report (not a fhir_* table, so it is granted here)
+    IF to_regclass('public.code_enrichment') IS NOT NULL THEN GRANT SELECT ON public.code_enrichment TO cio_readonly; END IF;
   END IF;
 END $$;`;
 
