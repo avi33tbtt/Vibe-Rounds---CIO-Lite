@@ -55,6 +55,21 @@ Only these four, from the same source commit:
 | AI settings | `index.html` around line 2934 and 7558, its routes | OpenRouter key stays on the server or in the request, never in the database (held in server memory, `.env` fallback) |
 | Custom analytics in plain English | `analytics.js` custom analytic section, `index.html` around lines 3042 and 8448 | Runs AI-written SQL: must keep the SQL guard and the read-only database connection |
 
+## More Analytics sections and features (added 2026-12-16)
+Source commit for this section: `433ff95` (the line numbers above still refer to `2bfb7f3`). Line ranges below are starting points; read around them before copying.
+
+| Part | Source | What to take | Fit to Lite |
+|---|---|---|---|
+| Population / batch | `index.html` about 2212-2245, 6906-7127; `server.js` `/api/db-overview`, `DELETE /api/batches/:batchId`, `DELETE /api/batch-groups/:baseName` (1215-1300), `population-details` (1473-1562); `population.js` | Batch and batch-group picker, population details, use full population, delete | One picker for the whole Analytics tab. No cohorts. Delete is administrator only and needs the import password |
+| Patient data explorer | `evidence.js` `patientExplorer` (1707-1935); `index.html` `#anExplorer` about 2279-2836 | `/api/explorer/patients`, `/api/explorer/patient`, search, record tabs, timeline, labs, download | Reads imported batches in the database (not the Import tab's file explorer in `public/explorer.js`). Case and cohort buttons left out |
+| Drill-down mode | `analytics.js` `drilldownSql`, `drilldownMatch` (407-456), custom run (562-586); `index.html` about 8576-8652 | Toggle, case IDs behind each group count, copy, open a case in the explorer | Plain-English runs only (Lite has no catalog). IDs only, capped, with a truncated flag; IDs are never sent to the model |
+| Code enrichment | `knowledge.js` candidates (from 2105); `evidence.js` `enrichPropose`, `enrichReview` (1937-2414); `analytics.js` text keys (2839-2870), coverage (4116 on); `index.html` `#anEnrich` (from 2837) and the panel script (11321-11497) | `code_enrichment` table, coverage, candidates, AI proposals, approve / edit / reject, bulk approve, reviewer vs AI agreement | The model gets the text string and candidate codes only. The table must be readable by the read-only role |
+| V3 / V5 modes | `analytics.js` `normalizeEnrich`, enrichment join (3783-3843), custom query use (about 553); mode rules for `v3`, `v5` | V3 = V2 plus approved enrichment codes, V5 = V4 plus approved enrichment codes, domain choice, compare V2/V3 and V4/V5 | Plain-English only. Join goes in `custom-views.js`; source codes always win. Needs Code enrichment first |
+
+### New features (not in the source)
+- **Save chat** (Ask in plain English): name and save the current conversation (mode, messages, proposed queries), then list, open (to read or continue) and delete. Kept in the database, private to each user, closed to the read-only role, the same pattern as `saved_queries`. Chat text only, never result rows. The server's chat limits still apply when a saved chat is continued.
+- **Download CSV**: a button on every table in the Output section, including tables added later (drill-down, comparison). Built in the browser from the rows already shown; quoted properly, UTF-8, and cells starting with `=`, `+`, `-` or `@` are neutralised so spreadsheets do not run them (plain numbers stay numbers).
+
 ## Settings (`.env`)
 `PORT`, `DATABASE_URL` or `DB_USER` / `DB_HOST` / `DB_NAME` / `DB_PASSWORD` / `DB_PORT`, `DB_SSL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (12+ characters), `IMPORT_PASSWORD`, `SESSION_HOURS`, `HOST`, `COHORT_ALLOWED_HOSTS`, `IMPORT_MAX_BYTES`.
 
