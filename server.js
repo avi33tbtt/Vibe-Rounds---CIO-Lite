@@ -4,18 +4,23 @@ const path = require('path');
 const express = require('express');
 const { createPool, describeTarget } = require('./db');
 const { securityHeaders, jsonParser, listenHost } = require('./http');
+const auth = require('./auth');
 
 const app = express();
 const port = parseInt(process.env.PORT || '3001', 10);   // Render sets PORT
 const pool = createPool();
+// A path must match exactly, so a gate cannot be passed by writing /API/... or adding a slash
+app.set('case sensitive routing', true);
+app.set('strict routing', true);
 
 // Order matters: headers first; the sign-in and import password gates go before the body parser, so a refused
 // request never has its body read.
 app.use(securityHeaders());
-// (T03) sign-in gate   (T06a) import password gate
+const signIn = auth.setup(app, () => pool);   // gate, /login, /api/auth/*
+// (T06a) import password gate
 app.use(jsonParser());
 
-// (T03, T05, T06) API routes
+// (T05, T06) API routes
 
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -30,8 +35,9 @@ app.use((err, req, res, next) => {
 async function start() {
   console.log(`Database config: ${describeTarget()}`);
   // The app still starts without a database, so the page can show "not connected"
-  try { await pool.query('SELECT 1'); console.log('Database connected.'); }
-  catch (err) { console.error('Database not reachable:', err.message || err.code); }
+  // Creates the users and sessions tables and the first admin (ADMIN_EMAIL, ADMIN_PASSWORD)
+  try { await signIn.ready(); console.log('Database connected.'); }
+  catch (err) { console.error('Sign-in set-up failed (fix this and restart):', err.message || err.code); }
   const host = listenHost();
   app.listen(port, host, err => {
     if (err) { console.error('Could not start:', err.message); process.exit(1); }

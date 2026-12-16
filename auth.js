@@ -239,7 +239,24 @@ function setup(app, getPool, { store: injected, env = process.env, logger = cons
     } catch (err) { logger.error('Change password error:', err.message); res.status(500).json({ success: false, error: 'Could not change the password.' }); }
   });
 
-  return { store };
+  // Call once at start, after the database is reachable: creates the tables and the first admin.
+  async function ready() {
+    await store.init();
+    await store.purgeExpired();
+    const t = setInterval(() => store.purgeExpired().catch(() => {}), 60 * 60 * 1000); if (t.unref) t.unref();
+    const email = normEmail(env.ADMIN_EMAIL), pw = env.ADMIN_PASSWORD;
+    if (email && pw) {
+      if (!validEmail(email)) throw new Error('ADMIN_EMAIL is not a valid email address.');
+      const problem = passwordProblem(pw);
+      if (problem) throw new Error('ADMIN_PASSWORD: ' + problem);
+      const existing = await store.findByEmail(email);
+      if (!existing) { await store.createUser({ email, hash: await hashPassword(pw), role: 'admin' }); logger.log(`Auth: created admin account ${email}`); }
+      else if (env.ADMIN_RESET_PASSWORD === 'true') { await store.setPassword(existing.id, await hashPassword(pw)); await store.deleteUserSessions(existing.id); logger.log(`Auth: password reset for ${email}. Remove ADMIN_RESET_PASSWORD now.`); }
+    }
+    if (!disabled && (await store.countUsers()) === 0) logger.warn('Auth: there are no users, so nobody can sign in. Set ADMIN_EMAIL and ADMIN_PASSWORD (12+ characters) in .env and restart.');
+  }
+
+  return { ready, store };
 }
 
 module.exports = { ROLES, DEFAULT_ROLE, COOKIE, can, permissionsOf, hashPassword, verifyPassword, passwordProblem, normEmail, validEmail, sha256hex, newToken, parseCookies, setSessionCookie, clearSessionCookie, makeThrottle, pgStore, normPath, requiredPermission, setup };

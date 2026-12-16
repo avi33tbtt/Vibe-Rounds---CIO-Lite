@@ -21,7 +21,7 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Login (L, split)
-- [ ] T03c (S) First admin from env, wire into `server.js`, `public/login.html`; turn on `case sensitive routing` and `strict routing`
+All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Header (M, split)
 - [ ] T04a (S) `public/index.html` shell and `styles.css`: header, Database and Import data tabs, tab switching
