@@ -18,7 +18,6 @@ S = one short session. Anything M or larger is already split into S chunks (`a`,
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Server base (M, split)
-- [ ] T02a (S) `db.js` and `http.js`: pool, SSL, security headers, body limits, listen host
 - [ ] T02b (S) `server.js`: wiring, static `public/`, start-up
 
 ### Login (L, split)
