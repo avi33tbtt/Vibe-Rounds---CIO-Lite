@@ -1,0 +1,201 @@
+'use strict';
+// Database schema. Taken from VibeRounds-Clinical-Analytics-App (server.js): the FHIR and insurance tables only.
+// Safe to run again: everything is IF NOT EXISTS.
+
+const insuranceTablesSql = (sfx) => {
+  const s = sfx ? `_${sfx}` : '', ix = sfx ? `idx_fhir_${sfx}` : 'idx_fhir';
+  return `
+        CREATE TABLE IF NOT EXISTS fhir_coverage${s} (
+          id SERIAL PRIMARY KEY,
+          fhir_resource_id VARCHAR(255) UNIQUE NOT NULL,
+          fhir_resource_type VARCHAR(50) NOT NULL DEFAULT 'Coverage',
+          patient_id VARCHAR(255) NOT NULL,
+          status VARCHAR(50),
+          payer_type_code VARCHAR(100),
+          payer_type_system VARCHAR(255),
+          payer_name VARCHAR(255),
+          plan_name VARCHAR(255),
+          period_start DATE,
+          period_end DATE,
+          json_content JSONB,
+          ingestion_batch_id VARCHAR(255),
+          imported_at TIMESTAMP DEFAULT NOW()
+        );
+        CREATE TABLE IF NOT EXISTS fhir_eob${s} (
+          id SERIAL PRIMARY KEY,
+          fhir_resource_id VARCHAR(255) UNIQUE NOT NULL,
+          fhir_resource_type VARCHAR(50) NOT NULL DEFAULT 'ExplanationOfBenefit',
+          patient_id VARCHAR(255) NOT NULL,
+          encounter_id VARCHAR(255),
+          claim_type VARCHAR(20),
+          status VARCHAR(50),
+          outcome VARCHAR(50),
+          service_start TIMESTAMP,
+          service_end TIMESTAMP,
+          payer_type_code VARCHAR(100),
+          billed_amount NUMERIC,
+          allowed_amount NUMERIC,
+          paid_amount NUMERIC,
+          patient_amount NUMERIC,
+          currency VARCHAR(10),
+          json_content JSONB,
+          ingestion_batch_id VARCHAR(255),
+          imported_at TIMESTAMP DEFAULT NOW()
+        );
+        CREATE INDEX IF NOT EXISTS ${ix}_coverage_patient_id ON fhir_coverage${s}(patient_id);
+        CREATE INDEX IF NOT EXISTS ${ix}_coverage_batch ON fhir_coverage${s}(ingestion_batch_id);
+        CREATE INDEX IF NOT EXISTS ${ix}_eob_patient_id ON fhir_eob${s}(patient_id);
+        CREATE INDEX IF NOT EXISTS ${ix}_eob_batch ON fhir_eob${s}(ingestion_batch_id);
+  `;
+};
+
+const SCHEMA_SQL = `
+      -- Patients table
+      CREATE TABLE IF NOT EXISTS fhir_patient (
+        id SERIAL PRIMARY KEY,
+        fhir_resource_id VARCHAR(255) UNIQUE NOT NULL,
+        fhir_resource_type VARCHAR(50) NOT NULL DEFAULT 'Patient',
+        patient_id VARCHAR(255) NOT NULL,
+        gender VARCHAR(50),
+        birth_date DATE,
+        address JSONB,
+        json_content JSONB,
+        imported_at TIMESTAMP DEFAULT NOW(),
+        ingestion_batch_id VARCHAR(255)
+      );
+
+      -- Encounters table
+      CREATE TABLE IF NOT EXISTS fhir_encounter (
+        id SERIAL PRIMARY KEY,
+        fhir_resource_id VARCHAR(255) UNIQUE NOT NULL,
+        fhir_resource_type VARCHAR(50) NOT NULL DEFAULT 'Encounter',
+        patient_id VARCHAR(255) NOT NULL,
+        encounter_type VARCHAR(50),
+        start_date TIMESTAMP,
+        end_date TIMESTAMP,
+        json_content JSONB,
+        imported_at TIMESTAMP DEFAULT NOW(),
+        ingestion_batch_id VARCHAR(255)
+      );
+
+      -- Observations (labs, vitals) table
+      CREATE TABLE IF NOT EXISTS fhir_observation (
+        id SERIAL PRIMARY KEY,
+        fhir_resource_id VARCHAR(255) UNIQUE NOT NULL,
+        fhir_resource_type VARCHAR(50) NOT NULL DEFAULT 'Observation',
+        patient_id VARCHAR(255) NOT NULL,
+        code VARCHAR(50),
+        code_system VARCHAR(255),
+        value NUMERIC,
+        unit VARCHAR(50),
+        effective_date TIMESTAMP,
+        json_content JSONB,
+        imported_at TIMESTAMP DEFAULT NOW(),
+        ingestion_batch_id VARCHAR(255)
+      );
+
+      -- Diagnoses/Conditions table
+      CREATE TABLE IF NOT EXISTS fhir_diagnosis (
+        id SERIAL PRIMARY KEY,
+        fhir_resource_id VARCHAR(255) UNIQUE NOT NULL,
+        fhir_resource_type VARCHAR(50) NOT NULL DEFAULT 'Condition',
+        patient_id VARCHAR(255) NOT NULL,
+        code VARCHAR(50),
+        code_system VARCHAR(255),
+        onset_date DATE,
+        json_content JSONB,
+        imported_at TIMESTAMP DEFAULT NOW(),
+        ingestion_batch_id VARCHAR(255)
+      );
+
+      -- Procedures table
+      CREATE TABLE IF NOT EXISTS fhir_procedure (
+        id SERIAL PRIMARY KEY,
+        fhir_resource_id VARCHAR(255) UNIQUE NOT NULL,
+        fhir_resource_type VARCHAR(50) NOT NULL DEFAULT 'Procedure',
+        patient_id VARCHAR(255) NOT NULL,
+        code VARCHAR(50),
+        performed_date TIMESTAMP,
+        json_content JSONB,
+        imported_at TIMESTAMP DEFAULT NOW(),
+        ingestion_batch_id VARCHAR(255)
+      );
+
+      -- Immunizations table
+      CREATE TABLE IF NOT EXISTS fhir_immunization (
+        id SERIAL PRIMARY KEY,
+        fhir_resource_id VARCHAR(255) UNIQUE NOT NULL,
+        fhir_resource_type VARCHAR(50) NOT NULL DEFAULT 'Immunization',
+        patient_id VARCHAR(255) NOT NULL,
+        vaccine_code VARCHAR(50),
+        occurrence_date TIMESTAMP,
+        json_content JSONB,
+        imported_at TIMESTAMP DEFAULT NOW(),
+        ingestion_batch_id VARCHAR(255)
+      );
+
+      -- Medications table
+      CREATE TABLE IF NOT EXISTS fhir_medication (
+        id SERIAL PRIMARY KEY,
+        fhir_resource_id VARCHAR(255) UNIQUE NOT NULL,
+        fhir_resource_type VARCHAR(50) NOT NULL DEFAULT 'MedicationStatement',
+        patient_id VARCHAR(255) NOT NULL,
+        medication_code VARCHAR(50),
+        prescribed_date TIMESTAMP,
+        json_content JSONB,
+        imported_at TIMESTAMP DEFAULT NOW(),
+        ingestion_batch_id VARCHAR(255)
+      );
+
+      -- Allergies table
+      CREATE TABLE IF NOT EXISTS fhir_allergy (
+        id SERIAL PRIMARY KEY,
+        fhir_resource_id VARCHAR(255) UNIQUE NOT NULL,
+        fhir_resource_type VARCHAR(50) NOT NULL DEFAULT 'AllergyIntolerance',
+        patient_id VARCHAR(255) NOT NULL,
+        substance VARCHAR(255),
+        reaction VARCHAR(255),
+        severity VARCHAR(50),
+        json_content JSONB,
+        imported_at TIMESTAMP DEFAULT NOW(),
+        ingestion_batch_id VARCHAR(255)
+      );
+
+      -- Create indexes for common queries
+      CREATE INDEX IF NOT EXISTS idx_fhir_patient_patient_id ON fhir_patient(patient_id);
+      CREATE INDEX IF NOT EXISTS idx_fhir_patient_batch ON fhir_patient(ingestion_batch_id);
+      CREATE INDEX IF NOT EXISTS idx_fhir_encounter_patient_id ON fhir_encounter(patient_id);
+      CREATE INDEX IF NOT EXISTS idx_fhir_encounter_batch ON fhir_encounter(ingestion_batch_id);
+      CREATE INDEX IF NOT EXISTS idx_fhir_observation_patient_id ON fhir_observation(patient_id);
+      CREATE INDEX IF NOT EXISTS idx_fhir_observation_code ON fhir_observation(code);
+      CREATE INDEX IF NOT EXISTS idx_fhir_observation_batch ON fhir_observation(ingestion_batch_id);
+      CREATE INDEX IF NOT EXISTS idx_fhir_diagnosis_patient_id ON fhir_diagnosis(patient_id);
+      CREATE INDEX IF NOT EXISTS idx_fhir_diagnosis_code ON fhir_diagnosis(code);
+      CREATE INDEX IF NOT EXISTS idx_fhir_diagnosis_batch ON fhir_diagnosis(ingestion_batch_id);
+      CREATE INDEX IF NOT EXISTS idx_fhir_procedure_patient_id ON fhir_procedure(patient_id);
+      CREATE INDEX IF NOT EXISTS idx_fhir_procedure_batch ON fhir_procedure(ingestion_batch_id);
+      CREATE INDEX IF NOT EXISTS idx_fhir_immunization_patient_id ON fhir_immunization(patient_id);
+      CREATE INDEX IF NOT EXISTS idx_fhir_immunization_batch ON fhir_immunization(ingestion_batch_id);
+      CREATE INDEX IF NOT EXISTS idx_fhir_medication_patient_id ON fhir_medication(patient_id);
+      CREATE INDEX IF NOT EXISTS idx_fhir_medication_batch ON fhir_medication(ingestion_batch_id);
+      CREATE INDEX IF NOT EXISTS idx_fhir_allergy_patient_id ON fhir_allergy(patient_id);
+      CREATE INDEX IF NOT EXISTS idx_fhir_allergy_batch ON fhir_allergy(ingestion_batch_id);
+` + insuranceTablesSql('');
+
+// Start-up: the hello-world messages table, then the schema
+const STARTUP_SQL = `
+      -- Initialize messages table for hello world endpoint
+      CREATE TABLE IF NOT EXISTS messages (
+        id SERIAL PRIMARY KEY,
+        content VARCHAR(255) NOT NULL,
+        created_at TIMESTAMP DEFAULT NOW()
+      );
+      
+      -- Remove duplicate messages from earlier runs, keep the oldest of each
+      DELETE FROM messages a USING messages b WHERE a.content = b.content AND a.id > b.id;
+      CREATE UNIQUE INDEX IF NOT EXISTS messages_content_uniq ON messages (content);
+      
+      INSERT INTO messages (content) SELECT 'Hello from CIO Lite!' WHERE NOT EXISTS (SELECT 1 FROM messages WHERE content = 'Hello from CIO Lite!');
+` + SCHEMA_SQL;
+
+module.exports = { SCHEMA_SQL, STARTUP_SQL, insuranceTablesSql };

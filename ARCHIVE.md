@@ -12,3 +12,4 @@ Tasks move here from [TRACKER.md](TRACKER.md) when finished.
 | 2026-12-16 | T03c | First admin from env, wire into `server.js`, `public/login.html`, strict path matching | commit `T03c`; tested on PostgreSQL 16 |
 | 2026-12-16 | T04a | `public/index.html` shell and `styles.css`: header, Database and Import data tabs, tab switching | commit `T04a` |
 | 2026-12-16 | T04b | `app.js`: connection pill, signed-in email, Sign out (also added `/api/db-info` in `routes-db.js`) | commit `T04b`; browser-tested with PostgreSQL 16 |
+| 2026-12-16 | T05a | `schema.js`: schema and startup SQL (FHIR, insurance and messages tables) | commit `T05a`; run twice on PostgreSQL 16 |
