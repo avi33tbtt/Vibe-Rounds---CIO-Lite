@@ -51,7 +51,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Drill-down mode (M, split)
-- [ ] D01a (S) Server: `drilldown` flag on custom run returns case IDs per group (`sql-guard.js` / `routes-custom.js`)
 - [ ] D01b (S) UI: toggle, case ID table in Output (with CSV), copy IDs, open a case in the explorer (needs E01b)
 
 ### Code enrichment (L, split)

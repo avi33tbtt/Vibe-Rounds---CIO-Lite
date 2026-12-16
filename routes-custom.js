@@ -1,10 +1,10 @@
 'use strict';
 // Plain-English analytics: draft a query with the AI model, then run it on the read-only connection.
-// Taken from VibeRounds-Clinical-Analytics-App (analytics.js). Disease / department plans, drill-down, cohorts and V3 / V5 are left out.
+// Taken from VibeRounds-Clinical-Analytics-App (analytics.js). Disease / department plans, cohorts and V3 / V5 are left out.
 // The model gets the question, the view definitions and demo codes: never patient data.
 const llm = require('./llm');
 const T = require('./terminology');
-const { checkQuery, MODES } = require('./sql-guard');
+const { checkQuery, drilldownSql, drilldownMatch, MODES, DD_CAP, DD_MAX_GROUPS } = require('./sql-guard');
 const { verifyReadOnly } = require('./readonly');
 const { listTables, buildScope } = require('./custom-views');
 
@@ -108,6 +108,24 @@ function parsePlanReply(text) {
   return { reply: String(j.reply).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ' ').trim().slice(0, 2000), title: clip(j.title, 80), explanation: clip(j.explanation, 500), sql: typeof j.sql === 'string' && j.sql.trim() ? j.sql.trim() : null };
 }
 
+// Companion query: the same grouping plus the patient ids behind each row. Any failure only means "not available".
+// The ids go to the browser only; nothing here reaches the model.
+async function drill(client, scopeWith, sql, mode, rawRows, clean) {
+  const no = reason => ({ available: false, reason });
+  const d = drilldownSql(sql);
+  if (d.error) return no(d.error);
+  const c = checkQuery(d.sql, mode);
+  if (!c.ok) return no(c.error);
+  try {
+    await client.query('SAVEPOINT dd');
+    const r = await client.query(`${scopeWith}, custom_q AS (${c.sql}) SELECT * FROM custom_q LIMIT ${DD_MAX_GROUPS + 1}`);
+    return { available: true, cap: DD_CAP, rows: drilldownMatch(rawRows.map(clean), d, r.rows.map(clean)) };
+  } catch (e) {
+    await client.query('ROLLBACK TO SAVEPOINT dd').catch(() => {});
+    return no('case ids are not available for this query (' + String(e.message).slice(0, 120) + ')');
+  }
+}
+
 // readPool is a pool, or a function returning it (the pool may be made after start-up)
 function register(app, readPoolOrGetter) {
   const getPool = typeof readPoolOrGetter === 'function' ? readPoolOrGetter : () => readPoolOrGetter;
@@ -179,7 +197,8 @@ function register(app, readPoolOrGetter) {
     return { ai_generated: true, intent, mode, model: cfg.model, reply: p.reply, proposal: p.sql ? { title: p.title || 'Custom analytic', explanation: p.explanation, sql: p.sql } : null, note };
   });
 
-  // Body { sql, mode, batchId?, title? }. The query is checked again, because the browser may have edited it.
+  // Body { sql, mode, batchId?, title?, drilldown? }. The query is checked again, because the browser may have edited it.
+  // drilldown: true adds { available, cap, rows: [{ ids, total, truncated } | null] } (one entry per result row, first 200), or { available: false, reason }.
   route('post', '/api/analytics/custom/run', 'Running the query', b => {
     const mode = modeOf(b.mode), c = checkQuery(b.sql, mode);
     if (!c.ok) throw bad(c.error);
@@ -189,11 +208,15 @@ function register(app, readPoolOrGetter) {
       try { r = await client.query(`${scope.with}, custom_q AS (${c.sql}) SELECT * FROM custom_q LIMIT ${MAX_ROWS + 1}`); }
       catch (e) { throw bad('The query could not run: ' + String(e.message).slice(0, 300)); }
       const clean = v => (v instanceof Date ? v.toISOString().slice(0, 10) : v);
+      const cleanRow = row => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, clean(v)]));
+      const rows = r.rows.slice(0, MAX_ROWS);
+      const drilldown = b.drilldown === true ? await drill(client, scope.with, c.sql, mode, rows, cleanRow) : null;
       return {
+        ...(drilldown ? { drilldown } : {}),
         title: String(b.title || 'Custom analytic').slice(0, 80), mode, sql: c.sql,
         scope: { patients: scope.patients, batches: scope.batches, asOf: scope.asOf },
         columns: r.fields.map(f => f.name),
-        rows: r.rows.slice(0, MAX_ROWS).map(row => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, clean(v)]))),
+        rows: rows.map(cleanRow),
         truncated: r.rows.length > MAX_ROWS
       };
     });

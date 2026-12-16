@@ -100,6 +100,58 @@ function checkQuery(sql, mode) {
   return { ok: true, sql: s };
 }
 
+// ---- drill-down: turn "count by group" SQL into a companion query that also lists the case (patient) ids --------------------
+// Taken from VibeRounds-Clinical-Analytics-App (analytics.js, commit 433ff95). The companion must be checked with checkQuery too.
+// Unlike the source, conditional counts are refused and groups that cannot be told apart get no ids.
+const DD_CAP = 500, DD_MAX_GROUPS = 200;
+// Scan the SQL at nesting depth 0 (ignoring strings, comments and anything in parentheses). Returns { sql, countCols } or { error }.
+function drilldownSql(sql) {
+  const t = String(sql || '').trim().replace(/;+\s*$/, ''), n = t.length, kw = [];
+  let depth = 0, i = 0, itemStart = -1, selIdx = -1, fromIdx = -1; const commas = [];
+  while (i < n) {
+    const ch = t[i];
+    if (ch === "'" || ch === '"') { const q = ch; i++; while (i < n && !(t[i] === q && t[i + 1] !== q)) i += (t[i] === q ? 2 : 1); i++; continue; }
+    if (ch === '-' && t[i + 1] === '-') { while (i < n && t[i] !== '\n') i++; continue; }
+    if (ch === '/' && t[i + 1] === '*') { const e = t.indexOf('*/', i + 2); i = e < 0 ? n : e + 2; continue; }
+    if (ch === '(') { depth++; i++; continue; }
+    if (ch === ')') { depth--; i++; continue; }
+    if (depth === 0 && /[A-Za-z_]/.test(ch) && !/[A-Za-z0-9_.]/.test(t[i - 1] || ' ')) {
+      let j = i; while (j < n && /[A-Za-z0-9_]/.test(t[j])) j++;
+      const w = t.slice(i, j).toLowerCase();
+      if (w === 'select') { if (selIdx >= 0) return { error: 'more than one top-level SELECT' }; selIdx = j; }
+      else if (w === 'union' || w === 'intersect' || w === 'except') return { error: 'set operations are not supported' };
+      else if (w === 'from' && selIdx >= 0 && fromIdx < 0) fromIdx = i;
+      kw.push(w); i = j; continue;
+    }
+    if (ch === ',' && depth === 0 && selIdx >= 0 && fromIdx < 0) commas.push(i);
+    i++;
+  }
+  if (selIdx < 0 || fromIdx < 0) return { error: 'no SELECT ... FROM found' };
+  const list = t.slice(selIdx, fromIdx);
+  if (/^\s*distinct\b/i.test(list)) return { error: 'SELECT DISTINCT is not supported' };
+  const bounds = [selIdx, ...commas, fromIdx], items = [];
+  for (let k = 0; k < bounds.length - 1; k++) items.push(t.slice(k === 0 ? bounds[k] : bounds[k] + 1, bounds[k + 1]).trim());
+  const countCols = [];
+  for (const it of items) {
+    const m = /^count\s*\([\s\S]*\)\s*(?:::\s*\w+\s*)?(?:(?:as\s+)?("?)(\w+)\1)?$/i.exec(it);
+    if (m && /\b(?:filter|case|over)\b/i.test(stripStrings(it) || '')) return { error: 'a conditional or window count cannot be drilled into' };
+    if (m) countCols.push(m[2] || 'count');
+  }
+  if (!countCols.length) return { error: 'no count(...) column to drill into' };
+  return { sql: `${t.slice(0, fromIdx).trimEnd()}, (array_agg(DISTINCT patient_id::text))[1:${DD_CAP}] AS __dd_ids, count(DISTINCT patient_id)::int AS __dd_n ${t.slice(fromIdx)}`, countCols };
+}
+
+function drilldownMatch(rows, dd, ddRows) {
+  const skip = new Set([...dd.countCols, '__dd_ids', '__dd_n']);
+  const keyOf = row => JSON.stringify(Object.keys(row).filter(k => !skip.has(k)).map(k => row[k]));
+  const map = new Map();
+  for (const r of ddRows) { const k = keyOf(r); map.set(k, map.has(k) ? null : { ids: (r.__dd_ids || []).filter(v => v !== null).map(String), total: Number(r.__dd_n) || 0 }); }
+  return rows.slice(0, DD_MAX_GROUPS).map(row => {
+    const hit = map.get(keyOf(row));
+    return hit ? { ids: hit.ids, total: hit.total, truncated: hit.total > hit.ids.length } : null;
+  });
+}
+
 function selftest() {
   const assert = require('assert');
   const ok = (s, m = 'v2') => assert.ok(checkQuery(s, m).ok, 'should pass: ' + s), no = (s, m = 'v2') => assert.ok(!checkQuery(s, m).ok, 'should be refused: ' + s);
@@ -115,8 +167,15 @@ function selftest() {
   no("SELECT count(*) FROM dx WHERE code = '44054006'", 'v1');
   no('SELECT count(*) FROM cv', 'v1');
   no('SELECT 1', 'v3');
+  const d = drilldownSql("WITH a AS (SELECT * FROM p) SELECT gender, count(DISTINCT patient_id)::int AS n FROM a GROUP BY 1 ORDER BY 1");
+  assert.deepStrictEqual(d.countCols, ['n']); assert.ok(/AS __dd_ids, count\(DISTINCT patient_id\)::int AS __dd_n FROM a GROUP BY 1/.test(d.sql)); assert.ok(checkQuery(d.sql, 'v2').ok);
+  for (const q of ['SELECT gender FROM p', 'SELECT DISTINCT count(*) FROM p', 'SELECT count(*) FROM p UNION SELECT count(*) FROM p', "SELECT count(*) FILTER (WHERE gender = 'male') FROM p",
+    "SELECT count(CASE WHEN gender = 'male' THEN 1 END) FROM p", 'SELECT 1']) assert.ok(drilldownSql(q).error, 'no drill-down: ' + q);
+  const m = (rows, ddRows) => drilldownMatch(rows, { countCols: ['n'] }, ddRows);
+  assert.deepStrictEqual(m([{ g: 'f', n: 2 }], [{ g: 'f', n: 2, __dd_ids: ['a', 'b'], __dd_n: 2 }]), [{ ids: ['a', 'b'], total: 2, truncated: false }]);
+  assert.strictEqual(m([{ n: 1 }], [{ n: 1, __dd_ids: ['a'], __dd_n: 1 }, { n: 1, __dd_ids: ['b'], __dd_n: 1 }])[0], null);
   console.log('sql-guard.js self-test: all checks passed');
 }
 
-module.exports = { checkQuery, checkCriteria, MODES, MAX_SQL };
+module.exports = { checkQuery, checkCriteria, drilldownSql, drilldownMatch, MODES, MAX_SQL, DD_CAP, DD_MAX_GROUPS };
 if (require.main === module && process.argv.includes('--selftest')) selftest();
