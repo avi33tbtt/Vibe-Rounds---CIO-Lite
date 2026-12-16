@@ -57,7 +57,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### V3 / V5 modes (M, split; needs Code enrichment)
-- [ ] M01a (S) Server: enrichment join in `custom-views.js`, `v3` / `v5` in the SQL guard and prompts, domain choice
 - [ ] M01b (S) UI: V3 / V5 in the method picker, domain checkboxes, enrichment counts on the run; Saved queries, chats and output upload accept them
 - [ ] M01c (S) Compare V2 / V3 and V4 / V5 for a plain-English query, side by side with the difference (with CSV)
 

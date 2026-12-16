@@ -4,7 +4,8 @@
 // Two fixes on top of the source: quoted names are read correctly, and functions that run SQL held in a string are refused.
 // Self-test: node sql-guard.js --selftest
 
-const MAX_SQL = 8000, MODES = ['v1', 'v2', 'v4'];
+const MAX_SQL = 8000, MODES = ['v1', 'v2', 'v3', 'v4', 'v5'];
+const RULES_OF = { v3: 'v2', v5: 'v4' };                                 // V3 / V5 (enriched codes) follow the V2 / V4 rules
 const INSURANCE_MODES = ['v2', 'v4'], INSURANCE_NA = 'insurance data is coded by construction; use V2 or V4';
 const EVENT_DATES = ['onset_date', 'effective_date', 'prescribed_date', 'performed_date', 'start_date', 'end_date', 'occurrence_date', 'period_start', 'period_end', 'service_start'];
 const CODE_COLS = ['code', 'code_system', 'medication_code', 'vaccine_code'];
@@ -86,7 +87,7 @@ function checkQuery(sql, mode) {
   if (hit) return { ok: false, error: `Use only the views p, dx, ob, rx, pr, en, al, im, cv, cl and ref (not "${hit[0]}"): they are already limited to the selected population and cohort.` };
   if (!INSURANCE_MODES.includes(mode) && USES_INSURANCE.test(body)) return { ok: false, error: `${mode.toUpperCase()} cannot read cv or cl: ${INSURANCE_NA}.` };
   const lits = [...s.matchAll(/'((?:[^']|'')*)'/g)].map(m => m[1]);
-  if (mode !== 'v4') {
+  if ((RULES_OF[mode] || mode) !== 'v4') {
     const d = body.match(wordRe(EVENT_DATES));
     if (d) return { ok: false, error: `${mode.toUpperCase()} does not use dates: "${d[0]}" is not allowed.` };
     if (lits.some(l => JSON_DATE_KEY.test(l) && /^[A-Za-z]+$/.test(l))) return { ok: false, error: `${mode.toUpperCase()} does not use dates: a date field of the FHIR JSON is read in the query.` };
@@ -166,7 +167,12 @@ function selftest() {
   no('SELECT count(*) FROM dx WHERE onset_date > now()');
   no("SELECT count(*) FROM dx WHERE code = '44054006'", 'v1');
   no('SELECT count(*) FROM cv', 'v1');
-  no('SELECT 1', 'v3');
+  ok("SELECT code_source, count(*) FROM dx WHERE code = '44054006' GROUP BY 1", 'v3');
+  ok('SELECT date_part(\'year\', onset_date), count(*) FROM dx GROUP BY 1', 'v5');
+  no('SELECT count(*) FROM dx WHERE onset_date > now()', 'v3');
+  no('SELECT * FROM code_enrichment', 'v3');
+  no('SELECT count(*) FROM cv', 'v5');
+  no('SELECT 1', 'v6');
   const d = drilldownSql("WITH a AS (SELECT * FROM p) SELECT gender, count(DISTINCT patient_id)::int AS n FROM a GROUP BY 1 ORDER BY 1");
   assert.deepStrictEqual(d.countCols, ['n']); assert.ok(/AS __dd_ids, count\(DISTINCT patient_id\)::int AS __dd_n FROM a GROUP BY 1/.test(d.sql)); assert.ok(checkQuery(d.sql, 'v2').ok);
   for (const q of ['SELECT gender FROM p', 'SELECT DISTINCT count(*) FROM p', 'SELECT count(*) FROM p UNION SELECT count(*) FROM p', "SELECT count(*) FILTER (WHERE gender = 'male') FROM p",

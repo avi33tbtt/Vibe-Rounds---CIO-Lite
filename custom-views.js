@@ -1,7 +1,9 @@
 'use strict';
 // The views a custom query may read (p, dx, ob, rx, pr, en, al, im, cv, cl, ref), built over the chosen batches.
-// Taken from VibeRounds-Clinical-Analytics-App (analytics.js, resolveScope). Cohorts and code enrichment are left out.
+// Taken from VibeRounds-Clinical-Analytics-App (analytics.js, resolveScope). Cohorts are left out.
+// V3 / V5: approved enrichment codes are joined onto the domains in `enrich`; without it the views are the plain ones.
 const pop = require('./population');
+const { normSql, ENRICH_DOMAINS, ENRICH_OK, normalizeEnrich } = require('./enrich-keys');
 const bad = (msg, status) => Object.assign(new Error(msg), { status });
 const tbl = (type, s) => `fhir_${type}_${s}`;
 
@@ -14,7 +16,8 @@ async function listTables(db) {
 }
 
 // batchId empty = all batches; otherwise a batch name, 'batch:<suffix>' or 'group:<base>' (population.js). -> { with, batches, asOf, patients }
-async function buildScope(db, batchId) {
+async function buildScope(db, batchId, enrichOpt) {
+  const enrich = normalizeEnrich(enrichOpt) || [];
   const { names, batches } = await listTables(db);
   const key = batchId ? pop.toKey(String(batchId)) : null;
   const suffixes = batchId ? pop.suffixes(key, batches) : batches;
@@ -39,16 +42,32 @@ async function buildScope(db, batchId) {
     const clCols = 'patient_id, encounter_id, claim_type, status, outcome, service_start, billed_amount, allowed_amount, paid_amount, patient_amount, payer_type_code';
     const clParts = suffixes.filter(s => names.has(tbl('eob', s))).map(s => `SELECT ${clCols} FROM ${tbl('eob', s)} c WHERE c.fhir_resource_type <> 'Claim' OR NOT EXISTS (SELECT 1 FROM ${tbl('eob', s)} e WHERE e.patient_id = c.patient_id AND e.fhir_resource_type = 'ExplanationOfBenefit' AND regexp_replace(e.json_content #>> '{claim,reference}', '^(urn:uuid:|.*Claim/)', '') = substr(c.fhir_resource_id, 7))`);
     const cl = `SELECT ${clCols} FROM (${clParts.length ? clParts.join(' UNION ALL ') : `SELECT NULL::text AS patient_id, NULL::text AS encounter_id, NULL::text AS claim_type, NULL::text AS status, NULL::text AS outcome, NULL::timestamp AS service_start, NULL::numeric AS billed_amount, NULL::numeric AS allowed_amount, NULL::numeric AS paid_amount, NULL::numeric AS patient_amount, NULL::text AS payer_type_code WHERE false`}) u WHERE ${inP}`;
+  // Source code wins: only a record with no source code takes the approved code of its normalized text; code_source says which it got.
+  const keep = { dx: ['patient_id', 'onset_date'], ob: ['patient_id', 'value', 'unit', 'effective_date'], rx: ['patient_id', 'prescribed_date'], pr: ['patient_id', 'performed_date'], im: ['patient_id', 'occurrence_date'] };
+  const cte = d => {
+    if (!enrich.includes(d)) return `${d} AS (${plain[d]})`;
+    const E = ENRICH_DOMAINS[d], take = 'x.src IS NULL AND e.code IS NOT NULL';
+    const from = `FROM (SELECT m.*, ${E.src} AS src, ${normSql(E.name)} AS tk FROM (${plain[d]}) m) x LEFT JOIN enr e ON e.domain = '${d}' AND e.text_key = x.tk`;
+    const source = `CASE WHEN x.src IS NOT NULL THEN 'source' WHEN e.code IS NOT NULL THEN 'enriched' END AS code_source`;
+    if (d === 'al') {   // allergies have no code column: the approved code goes into the record's JSON and into a code column
+      const patched = `CASE WHEN ${take} THEN jsonb_set(x.j, '{code}', COALESCE(x.j->'code', '{}'::jsonb) || jsonb_build_object('coding', jsonb_build_array(jsonb_build_object('system', e.system, 'code', btrim(e.code), 'display', e.display)))) ELSE x.j END`;
+      return `al AS (SELECT x.patient_id, x.substance, x.reaction, x.severity, ${patched} AS j, CASE WHEN ${take} THEN btrim(e.code) ELSE x.src END AS code, ${source} ${from})`;
+    }
+    const system = d === 'dx' || d === 'ob' ? `CASE WHEN ${take} THEN e.system ELSE x.code_system END AS code_system, ` : '';
+    return `${d} AS (SELECT ${keep[d].map(c => 'x.' + c).join(', ')}, CASE WHEN ${take} THEN btrim(e.code) ELSE x.code END AS code, ${system}x.j, ${source} ${from})`;
+  };
+  // Domain names come from a fixed list (normalizeEnrich), so they are safe inside the SQL text
+  const enr = enrich.length ? `enr AS (SELECT domain, text_key, system, code, display FROM code_enrichment WHERE ${ENRICH_OK} AND domain IN (${enrich.map(d => `'${d}'`).join(', ')})),\n    ` : '';
   // One row per patient_id even when the same id sits in several batches: duplicates would multiply joins
-  const withSql = `WITH p AS (SELECT DISTINCT ON (patient_id) patient_id, gender, birth_date, pj FROM (${pParts.join(' UNION ALL ')}) pu ORDER BY patient_id),
-    ${Object.entries(plain).map(([name, sql]) => `${name} AS (${sql})`).join(',\n    ')},
+  const withSql = `WITH ${enr}p AS (SELECT DISTINCT ON (patient_id) patient_id, gender, birth_date, pj FROM (${pParts.join(' UNION ALL ')}) pu ORDER BY patient_id),
+    ${Object.keys(plain).map(cte).join(',\n    ')},
     en AS (SELECT patient_id, encounter_type AS cls, start_date, end_date, json_content AS j FROM (${un('encounter', 'patient_id, encounter_type, start_date, end_date, json_content', `NULL::text AS patient_id, NULL::text AS encounter_type, NULL::timestamp AS start_date, NULL::timestamp AS end_date, NULL::jsonb AS json_content`)}) u WHERE ${inP}),
     cv AS (${cv}),
     cl AS (${cl})`;
   // The as-of date is the latest clinical date in the data
   const d = (await db.query(`${withSql} SELECT to_char(GREATEST((SELECT max(effective_date) FROM ob), (SELECT max(start_date) FROM en), (SELECT max(onset_date) FROM dx), (SELECT max(prescribed_date) FROM rx), (SELECT max(performed_date) FROM pr)), 'YYYY-MM-DD') AS d, (SELECT count(*)::int FROM p) AS n`)).rows[0];
   const asOf = d.d || new Date().toISOString().slice(0, 10);
-  return { with: `${withSql}, ref AS (SELECT '${asOf}'::date AS d)`, batches: suffixes, asOf, patients: d.n };
+  return { with: `${withSql}, ref AS (SELECT '${asOf}'::date AS d)`, batches: suffixes, asOf, patients: d.n, enrich };
 }
 
 module.exports = { listTables, buildScope };

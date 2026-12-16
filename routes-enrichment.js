@@ -19,21 +19,7 @@ const candidates = require('./candidates');
 const llm = require('./llm');
 const proposals = require('./propose');
 const reviews = require('./review');
-
-// ---- text keys: ONE normalisation, to be shared by the coverage report and the V3 / V5 join ----
-// text_key = lower-case, trimmed, runs of white space collapsed to one space, at most 500 characters; empty becomes NULL.
-const normSql = x => `NULLIF(left(lower(btrim(regexp_replace(COALESCE((${x})::text, ''), '\\s+', ' ', 'g'))), 500), '')`;
-const DISPLAY = `j->'code'->'coding'->0->>'display'`;
-const CODE_NAME = `COALESCE(NULLIF(j->'code'->>'text', ''), NULLIF(${DISPLAY}, ''))`;
-// domain -> scoped view, the name a reviewer sees, and the source code of the record (NULL = not coded)
-const ENRICH_DOMAINS = {
-  dx: { view: 'dx', name: CODE_NAME, src: `NULLIF(btrim(code), '')` },
-  rx: { view: 'rx', name: `COALESCE(NULLIF(j->'medicationCodeableConcept'->>'text', ''), NULLIF(j->'medicationCodeableConcept'->'coding'->0->>'display', ''), NULLIF(j->'medicationReference'->>'display', ''))`, src: `NULLIF(btrim(code), '')` },
-  ob: { view: 'ob', name: CODE_NAME, src: `NULLIF(btrim(code), '')` },
-  pr: { view: 'pr', name: CODE_NAME, src: `NULLIF(btrim(code), '')` },
-  al: { view: 'al', name: `COALESCE(NULLIF(substance, ''), ${CODE_NAME})`, src: `NULLIF(btrim(j->'code'->'coding'->0->>'code'), '')` },
-  im: { view: 'im', name: `COALESCE(NULLIF(j->'vaccineCode'->>'text', ''), NULLIF(j->'vaccineCode'->'coding'->0->>'display', ''))`, src: `NULLIF(btrim(code), '')` }
-};
+const { normSql, ENRICH_DOMAINS } = require('./enrich-keys');
 
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
 const one = v => (Array.isArray(v) ? v[0] : v);
