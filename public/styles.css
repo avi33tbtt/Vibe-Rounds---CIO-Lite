@@ -112,3 +112,19 @@ textarea{font:inherit;width:100%;background:var(--surface);border:1px solid var(
 .saved-row{border-top:1px solid var(--line);padding:8px 0}
 .saved-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .saved-head .run-tools{margin-left:auto}
+
+/* Patient data explorer */
+.pe-row{cursor:pointer}
+.pe-row:hover td{background:var(--accent-l)}
+button.pe-id{border:0;background:none;padding:0;font-weight:600;color:var(--accent);text-decoration:underline}
+.pe-pager{align-items:center}
+.pe-card{border:1px solid var(--line);border-radius:var(--r-lg);padding:14px;margin-top:14px}
+.pe-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;margin-bottom:8px}
+.pe-head h3{margin:0}
+.pe-chip{display:inline-block;padding:3px 10px;margin:0 6px 6px 0;border:1px solid var(--line);border-radius:999px;font-size:12px}
+.pe-tabs{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.pe-tabs button.pe-tab.on{background:var(--accent-l);border-color:var(--accent);color:var(--accent);font-weight:600}
+.pe-group{background:var(--accent-l);font-weight:600}
+.pe-check{display:flex;gap:6px;align-items:center;font-size:13px}
+.pe-flag-high{color:#c62828;font-weight:600}.pe-flag-low{color:#1565c0;font-weight:600}.pe-flag-abnormal{color:#a84b00;font-weight:600}
+.pe-raw{max-height:420px;overflow:auto;font-size:12px;padding:10px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--tint)}

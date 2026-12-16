@@ -171,6 +171,29 @@
       </div>
       <div id="synStatus" class="status-output" role="status"></div>
     </details>
+    <details class="card" id="anExplorer">
+      <summary>Patient data explorer</summary>
+      <p class="an-muted">Browse the patients of the chosen <strong>Population / batch</strong> and open one to see what was imported for them. Read-only.</p>
+      <form id="peForm">
+        <div class="form-grid">
+          <label>Patient id or name<input type="text" id="peQ" maxlength="100"></label>
+          <label>Has condition / drug / lab / procedure<input type="text" id="peConcept" maxlength="100" placeholder="name or code, e.g. diabet or 73211009"></label>
+          <label>Gender<select id="peGender"><option value="">Any</option><option value="female">female</option><option value="male">male</option><option value="other">other</option><option value="unknown">unknown</option></select></label>
+          <label>Age from<input type="number" id="peAgeMin" min="0" max="130"></label>
+          <label>Age to<input type="number" id="peAgeMax" min="0" max="130"></label>
+          <label>Sort<select id="peSort"><option value="id">Patient id</option><option value="age_desc">Oldest first</option><option value="age_asc">Youngest first</option></select></label>
+          <label>Per page<select id="peLimit"><option>25</option><option>50</option><option>100</option></select></label>
+        </div>
+        <div class="btn-row">
+          <button type="submit" class="btn-primary">Search</button>
+          <button type="button" id="peClear">Clear filters</button>
+        </div>
+      </form>
+      <div id="peStatus" class="status-output" role="status"></div>
+      <div id="peList"></div>
+      <div id="pePager" class="btn-row pe-pager" hidden><button type="button" id="pePrev">Previous</button><span id="pePageInfo" class="an-muted"></span><button type="button" id="peNext">Next</button></div>
+      <div id="peDetail" class="pe-card" hidden></div>
+    </details>
     <details class="card" id="cqPanel">
       <summary>Ask in plain English</summary>
       <p class="an-muted">The AI model (see AI settings) writes a read-only query from your question. It gets the question, the table layout and demo codes, not patient records. Do not type patient identifiers into the question.</p>
@@ -253,6 +276,7 @@
 <script src="/chats.js"></script>
 <script src="/output.js"></script>
 <script src="/custom.js"></script>
+<script src="/patients.js"></script>
 <script src="/population.js"></script>
 </body>
 </html>

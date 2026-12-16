@@ -18,7 +18,9 @@
   }
 
   function clear() { shown++; box.replaceChildren(); say('', ''); }
-  const label = () => { $('popDelete').disabled = !sel.value; $('popSummary').textContent = sel.value ? '(' + sel.options[sel.selectedIndex].text + ')' : '(all batches)'; };
+  let last = '';   // the patient explorer follows the picker, however it changed
+  const label = () => { if (sel.value !== last) { last = sel.value; document.dispatchEvent(new CustomEvent('population-changed')); }
+    $('popDelete').disabled = !sel.value; $('popSummary').textContent = sel.value ? '(' + sel.options[sel.selectedIndex].text + ')' : '(all batches)'; };
 
   async function refresh() {
     const keep = sel.value;
