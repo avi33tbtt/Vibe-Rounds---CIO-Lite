@@ -194,6 +194,26 @@
       <div id="pePager" class="btn-row pe-pager" hidden><button type="button" id="pePrev">Previous</button><span id="pePageInfo" class="an-muted"></span><button type="button" id="peNext">Next</button></div>
       <div id="peDetail" class="pe-card" hidden></div>
     </details>
+    <details class="card" id="anEnrich">
+      <summary>Code enrichment (V3 / V5)</summary>
+      <p class="an-muted">Review codes for records that have text but no source code. The AI only chooses among candidate codes; nothing is used until a person approves it. A decision applies to that string in all batches.</p>
+      <p>
+        <label>Domain <select id="enDomain"><option value="dx">Conditions</option><option value="rx">Medications</option><option value="ob">Labs / vitals</option><option value="pr">Procedures</option><option value="al">Allergies</option><option value="im">Immunizations</option></select></label>
+        <label>Show <select id="enLimit"><option>50</option><option selected>100</option><option>200</option></select></label>
+        <button type="button" id="enLoad">Load strings</button>
+      </p>
+      <p>
+        <label>Top <input type="number" id="enTopN" value="25" min="1" max="200"> uncoded strings</label>
+        <button type="button" id="enPropose">Propose codes with AI</button>
+        <label>AI confidence at least <input type="number" id="enMinConf" value="0.9" min="0.5" max="1" step="0.05"></label>
+        <button type="button" id="enTick">Tick matching rows</button>
+        <button type="button" id="enBulk">Approve selected (<span id="enSelCount">0</span>)</button>
+      </p>
+      <div id="enStatus" class="status-output"></div>
+      <p id="enMeter" class="an-muted"></p>
+      <div id="enTable" class="table-wrap"></div>
+    </details>
+
     <details class="card" id="cqPanel">
       <summary>Ask in plain English</summary>
       <p class="an-muted">The AI model (see AI settings) writes a read-only query from your question. It gets the question, the table layout and demo codes, not patient records. Do not type patient identifiers into the question.</p>
@@ -279,5 +299,6 @@
 <script src="/custom.js"></script>
 <script src="/patients.js"></script>
 <script src="/population.js"></script>
+<script src="/enrich.js"></script>
 </body>
 </html>
