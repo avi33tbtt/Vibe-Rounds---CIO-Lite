@@ -45,7 +45,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Population / batch (M, split)
-- [ ] P01a (S) Routes: database overview (batches, groups, counts) and population details
 - [ ] P01b (S) UI: Population / batch section (pick, view details, use full population); Ask in plain English follows it, including batch groups (`custom-views.js`)
 - [ ] P01c (S) Delete a batch or group: routes (administrator, import password) and button
 
