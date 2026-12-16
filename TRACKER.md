@@ -18,7 +18,7 @@ S = one short session. Anything M or larger is already split into S chunks (`a`,
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Server base (M, split)
-- [ ] T02b (S) `server.js`: wiring, static `public/`, start-up
+All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Login (L, split)
 - [ ] T03a (S) `auth.js`: password hashing, cookies, throttle, users and sessions store
