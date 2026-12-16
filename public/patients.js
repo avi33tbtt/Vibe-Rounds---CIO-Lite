@@ -39,6 +39,37 @@
   }
   const none = what => el('p', 'No ' + what + ' imported for this patient.', 'an-muted');
 
+  // ---- reference ranges (R01f) ----------------------------------------------------------------------------------
+  // Range and flag per numeric result from lab-ranges.js: range set on the Reference ranges tab, range on the result, the result's
+  // own flag, then the demo default, by unit and the patient's sex and age at the result date. A result that none of these can judge
+  // keeps the server's flag (the dictionary limit). Follows peRanges of the source (index.html, commit 433ff95).
+  const SOURCE_TEXT = { reviewer: 'range from Reference ranges', 'source range': 'lab’s own range', 'source flag': 'flag from the lab', 'demo default': 'demo default, not clinician reviewed' };
+  function ageAt(born, date, fallback) {
+    const b = /^(\d{4})-(\d{2})-(\d{2})/.exec(born || ''), t = /^(\d{4})-(\d{2})-(\d{2})/.exec(date || '');
+    if (!b || !t) return fallback;
+    const y = t[1] - b[1] - (t[2] + t[3] < b[2] + b[3] ? 1 : 0);
+    return y >= 0 ? y : null;
+  }
+  async function applyRanges(r) {
+    const LR = window.LabRanges, R = LR && window.vrRanges ? await window.vrRanges(true) : null;
+    if (!R || R.failed) { r.rangesFailed = true; return; }
+    const p = r.patient;
+    r.labs.forEach(x => {
+      if (x.value === null) return;
+      const rr = LR.resolveRange({ code: x.code, unit: x.unit, sex: p.gender, ageYears: ageAt(p.birth_date, x.date, p.age), reviewer: R.reviewer,
+        sourceLow: x.srcLow, sourceHigh: x.srcHigh, sourceFlag: x.srcFlag, useDemo: R.useDemo, convert: R.useConvert });
+      const verdict = LR.judge(x.value, rr, x.unit);
+      if (verdict !== 'not judged') x.flag = verdict;
+      if (rr.source === 'no range') x.rangeText = rr.unitMismatch ? 'unit differs from the range, not judged' : rr.demographicsMissing ? 'range needs sex or age, not judged' : '';
+      else if (rr.source === 'source flag') x.rangeText = SOURCE_TEXT[rr.source];
+      else {
+        const fmt = v => (v === null ? '' : String(round(v)));
+        x.rangeText = [fmt(rr.low) + ' – ' + fmt(rr.high) + (rr.unit ? ' ' + rr.unit : ''), LR.describe(rr), SOURCE_TEXT[rr.source]]
+          .concat(rr.convertedFrom ? ['result converted from ' + rr.convertedFrom] : []).join(' · ');
+      }
+    });
+  }
+
   // ---- timeline: conditions, medications, procedures, encounters, vaccines and abnormal labs by date ---------------
   const CAP = 400;
   function events(r) {
@@ -129,6 +160,7 @@
     return table(['Test', 'Results', 'Latest', 'Range seen', 'Abnormal', 'Trend'], list.map(({ pts, last, abn }) => {
       const vs = pts.map(p => p.value).filter(v => v !== null), latest = el('div');
       latest.append(labValue(last), el('div', day(last.date), 'an-muted'));
+      if (last.rangeText) latest.append(el('div', last.rangeText, 'an-muted'));
       return [last.display, pts.length, latest, vs.length ? round(Math.min(...vs)) + ' – ' + round(Math.max(...vs)) : null, abn, trend(pts)];
     }));
   }
@@ -189,9 +221,10 @@
       label.append(box, ' abnormal results only (' + abnormal.length + ' of ' + r.labs.length + ' results)');
       const views = el('div', null, 'pe-tabs');
       [['trends', 'Trends'], ['results', 'All results']].forEach(([k, l]) => views.append(tabButton(l, PE.labView === k, () => { PE.labView = k; draw(); }, 'lab-' + k)));
-      const results = () => (list.length ? table(['Test', 'Date', 'Result', 'Code'], list.map(x => [x.display, day(x.date), labValue(x), x.code])) : none('abnormal results'));
+      const results = () => (list.length ? table(['Test', 'Date', 'Result', 'Range used', 'Code'], list.map(x => [x.display, day(x.date), labValue(x), x.rangeText, x.code])) : none('abnormal results'));
       return [views, label, PE.labView === 'trends' ? trends(r.labs, PE.abnOnly) : results(),
-        el('p', 'Flags come from the result’s own H/L flag, its reference range, or the limit in the demo terminology dictionary (not clinician reviewed).', 'an-muted')];
+        el('p', r.rangesFailed ? 'The reference ranges could not be loaded. Flags come from the result’s own H/L flag, its reference range, or the limit in the demo terminology dictionary (not clinician reviewed).'
+          : 'Flags use, in order: a range set on the Reference ranges tab (by unit, sex and age), the range on the result, the result’s own H/L flag, the demo default range (not clinician reviewed), then the limit in the demo terminology dictionary. A result in a different unit from the range is not judged, unless unit conversion is on.', 'an-muted')];
     }],
     ['procedures', 'Procedures', r => (r.procedures.length ? [table(['Date', 'Procedure', 'Code', 'Narrative'], r.procedures.map(x => [day(x.date), x.display, x.code, x.note]))] : [none('procedures')])],
     ['encounters', 'Encounters', r => (r.encounters.length ? [table(['Start', 'End', 'Class', 'Type', 'Reason', 'Status'], r.encounters.map(x => [day(x.start), x.end, x.class, x.type, x.reason, x.status]))] : [none('encounters')])],
@@ -235,6 +268,8 @@
     box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     try {
       const r = await api('/api/explorer/patient', new URLSearchParams({ id, population }));
+      if (mine !== PE.open) return;
+      await applyRanges(r);
       if (mine !== PE.open) return;
       Object.assign(PE, { rec: r, tab: 'overview', abnOnly: false, labView: 'trends' });
       draw();

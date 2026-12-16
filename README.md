@@ -26,7 +26,7 @@ Tick **Drill down** under **Run query** to also get the case IDs behind each gro
 
 ## Patient data explorer
 
-On the **Analytics** tab, open **Patient data explorer** to search the patients of the chosen population by id, name, condition, drug, lab, procedure, gender or age, and open one to see the imported records, a timeline and lab trends, or download the record as JSON. Read-only.
+On the **Analytics** tab, open **Patient data explorer** to search the patients of the chosen population by id, name, condition, drug, lab, procedure, gender or age, and open one to see the imported records, a timeline and lab trends, or download the record as JSON. Read-only. Lab results are flagged using the ranges on the **Reference ranges** tab, then the range or H/L flag on the result, the demo default range (not clinician reviewed), and the dictionary limit.
 
 ## Delete a batch
 

@@ -60,7 +60,7 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Reference ranges tab (L, split)
-- [ ] R01f (S) Patient explorer: flag lab results with these ranges
+All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Analytics tab order (S)
 - [ ] UI01 (S) Reorder the Analytics tab sections: AI settings, Generate synthetic data, Population / batch, Patient data explorer, Code enrichment (V3 / V5), Saved chats, Saved queries, Ask in plain English, Output (see PLAN.md "Analytics tab order"; cohort sections are inserted by H01f and H01g)
