@@ -42,7 +42,7 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Output and chat (S each)
-- [ ] O02b (S) Save chat: UI in Ask in plain English (Save chat, saved list, open and continue, delete)
+All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Population / batch (M, split)
 - [ ] P01a (S) Routes: database overview (batches, groups, counts) and population details

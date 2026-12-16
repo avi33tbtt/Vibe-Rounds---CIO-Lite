@@ -43,7 +43,8 @@
     plan: 'Talk it through: ask what this data can answer. When the assistant proposes a query, press Use this query to move it into the box below.' };
   const HOLD = { query: 'Type your question and press Enter (Shift+Enter for a new line), e.g. By year, how many patients with diabetes had an HbA1c above 8, split by gender?',
     plan: 'What are you trying to find out? e.g. What could I look at to understand asthma care in this data?' };
-  const chatState = { msgs: [], busy: false };
+  // log is the same conversation in the form that is saved: role, text and the query proposed (if any)
+  const chatState = { msgs: [], log: [], busy: false, id: null, dirty: false };
   const intent = () => (document.querySelector('input[name=cqIntent]:checked') || {}).value === 'plan' ? 'plan' : 'query';
   const intentChanged = () => { $('cqQuestion').placeholder = HOLD[intent()]; $('cqIntentHint').textContent = HINTS[intent()]; };
 
@@ -93,11 +94,15 @@
         const pr = r.proposal ? { title: r.proposal.title, explanation: r.proposal.explanation || '', sql: r.proposal.sql, model: r.model } : null;
         // as the model sees it next time: the reply, and the query it proposed (clipped to the server's limit for assistant turns)
         chatState.msgs.push({ role: 'user', content: q }, { role: 'assistant', content: (r.reply + (pr ? '\nProposed SQL: ' + pr.sql : '')).slice(0, 2900) });
+        chatState.log.push({ role: 'user', content: q }, { role: 'assistant', content: r.reply, proposal: pr && { title: pr.title, explanation: pr.explanation, sql: pr.sql } });
+        chatState.dirty = true;
         draw({ role: 'assistant', text: r.reply, proposal: pr, note: r.note || '' });
         say(pr ? 'info' : '', pr ? 'The assistant proposed a query: press Use this query to review and run it.' : '');
       } else {
         showQuery({ title: r.title, explanation: r.explanation, sql: r.sql, model: r.model });
         chatState.msgs.push({ role: 'user', content: q }, { role: 'assistant', content: ((r.explanation ? r.explanation + '\n' : '') + 'SQL: ' + r.sql).slice(0, 2900) });
+        chatState.log.push({ role: 'user', content: q }, { role: 'assistant', content: r.explanation || 'Here is a query for that question.', proposal: { title: r.title, explanation: r.explanation || '', sql: r.sql } });
+        chatState.dirty = true;
         draw({ role: 'assistant', title: r.title, text: r.explanation || 'Here is a query for that question.', note: 'The query is in the box below: review or edit it, then press Run query.' });
         say('success', 'Query drafted. Review it, then click Run query.');
       }
@@ -111,12 +116,51 @@
 
   function newChat() {
     if (chatState.busy) return;
-    chatState.msgs = [];
+    chatState.msgs = []; chatState.log = []; chatState.id = null; chatState.dirty = false;
+    $('cqChatTitle').value = '';
     $('cqChatLog').replaceChildren();
     $('cqQuestion').value = '';
     $('cqQuestion').focus();
     say('', '');
   }
+
+  // ---- Save chat / open a saved chat ----
+  async function saveChat() {
+    if (chatState.busy) return;
+    if (!chatState.log.length) { say('error', 'There is nothing to save yet: ask a question first.'); return; }
+    const btn = $('cqSaveChat'), name = $('cqChatTitle').value.trim();
+    btn.disabled = true;
+    try {
+      const c = await CioChats.save({ id: chatState.id || undefined, title: name, mode: mode(), messages: chatState.log });
+      chatState.id = c.id; chatState.dirty = false;
+      $('cqChatTitle').value = c.title;
+      say('success', 'Saved the chat "' + c.title + '" to Saved chats.');
+    } catch (e) { say('error', 'Could not save the chat: ' + e.message); }
+    btn.disabled = false;
+  }
+
+  // What the model sees on the next turn, rebuilt from a saved conversation
+  const forModel = m => ({ role: m.role, content: (m.content + (m.proposal ? '\nProposed SQL: ' + m.proposal.sql : '')).slice(0, m.role === 'user' ? 600 : 2900) });
+
+  window.CioChat = {
+    open(chat) {
+      if (chatState.busy) return;
+      if (chatState.dirty && !confirm('The chat on screen has changes that are not saved. Open "' + chat.title + '" and drop them?')) return;
+      chatState.log = chat.messages.map(m => m.proposal ? { role: m.role, content: m.content, proposal: m.proposal } : { role: m.role, content: m.content });
+      chatState.msgs = chatState.log.map(forModel);
+      chatState.id = chat.id; chatState.dirty = false;
+      $('cqChatTitle').value = chat.title;
+      $('cqMode').value = chat.mode;
+      $('cqChatLog').replaceChildren();
+      chat.messages.forEach(m => draw({ role: m.role, text: m.content,
+        proposal: m.proposal && { title: m.proposal.title, explanation: m.proposal.explanation || '', sql: m.proposal.sql, model: 'saved chat' } }));
+      $('cqPanel').open = true;
+      $('cqChatLog').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      say('info', 'Opened the saved chat "' + chat.title + '" in ' + chat.mode.toUpperCase() + '. Read it or carry on, then press Save chat to keep the changes.');
+    },
+    // A chat deleted from the list: the one on screen stays, but is no longer a saved chat
+    deleted(id) { if (chatState.id === id) { chatState.id = null; chatState.dirty = true; } },
+  };
 
   const run = () => busy(async () => {
     say('info', 'Running…');
@@ -151,6 +195,7 @@
   $('cqSave').addEventListener('click', saveCurrent);
   $('cqDraft').addEventListener('click', send);
   $('cqNew').addEventListener('click', newChat);
+  $('cqSaveChat').addEventListener('click', saveChat);
   $('cqQuestion').addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); send(); } });
   document.querySelectorAll('input[name=cqIntent]').forEach(r => r.addEventListener('change', intentChanged));
   intentChanged();
