@@ -22,7 +22,7 @@ On the **Analytics** tab: save a provider, key and model under **AI settings** (
 
 ## Patient data explorer
 
-On the **Analytics** tab, open **Patient data explorer** to search the patients of the chosen population by id, name, condition, drug, lab, procedure, gender or age, and open one to see the imported records. Read-only.
+On the **Analytics** tab, open **Patient data explorer** to search the patients of the chosen population by id, name, condition, drug, lab, procedure, gender or age, and open one to see the imported records, a timeline and lab trends, or download the record as JSON. Read-only.
 
 ## Delete a batch
 

@@ -48,7 +48,7 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Patient data explorer (M, split)
-- [ ] E01c (S) UI: timeline, lab trends, download patient JSON
+All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Drill-down mode (M, split)
 - [ ] D01a (S) Server: `drilldown` flag on custom run returns case IDs per group (`sql-guard.js` / `routes-custom.js`)

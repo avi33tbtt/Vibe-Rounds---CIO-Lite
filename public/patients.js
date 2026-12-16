@@ -1,5 +1,6 @@
 'use strict';
-// Patient data explorer (E01b): search and page through the patients of the chosen population, open one record.
+// Patient data explorer (E01b, E01c): search and page through the patients of the chosen population, open one record,
+// see its timeline and lab trends, download it as JSON.
 // Follows #anExplorer of VibeRounds-Clinical-Analytics-App (index.html, commit 433ff95). public/explorer.js is something else
 // (the file explorer of the Import data tab). Patient data is only ever set with textContent.
 (function () {
@@ -9,7 +10,7 @@
   const num = n => Number(n).toLocaleString();
   const dash = v => (v === null || v === undefined || v === '' ? '–' : v);
   const day = d => d || 'undated';
-  const PE = { offset: 0, limit: 25, total: 0, list: 0, open: 0, rec: null, tab: 'overview', view: 'grouped', abnOnly: false, loaded: false, row: null };
+  const PE = { offset: 0, limit: 25, total: 0, list: 0, open: 0, rec: null, tab: 'overview', view: 'grouped', abnOnly: false, labView: 'trends', loaded: false, row: null };
   const INACTIVE = new Set(['resolved', 'inactive', 'remission', 'remitted', 'abated', 'completed', 'stopped', 'ended', 'finished', 'discontinued', 'cancelled', 'canceled', 'not-taken', 'entered-in-error', 'refuted']);
   const isActive = s => !INACTIVE.has(String(s || '').toLowerCase().trim());   // a missing or unknown status counts as active
   const FLAGS = { high: '▲ high', low: '▼ low', abnormal: '! abnormal' };
@@ -38,6 +39,108 @@
   }
   const none = what => el('p', 'No ' + what + ' imported for this patient.', 'an-muted');
 
+  // ---- timeline: conditions, medications, procedures, encounters, vaccines and abnormal labs by date ---------------
+  const CAP = 400;
+  function events(r) {
+    const ev = [], add = (date, kind, text, more) => ev.push({ date, kind, text, ...more });
+    const state = x => (x.status && x.status !== 'active' ? ' (' + x.status + ')' : '');
+    r.conditions.forEach(x => add(x.date, 'condition', x.display + state(x) + (x.resolved_date ? ' (resolved ' + x.resolved_date + ')' : ''), { active: isActive(x.status) }));
+    r.medications.forEach(x => add(x.date, 'medication', x.display + (x.dosage ? ' – ' + x.dosage : '') + state(x) + (x.end_date ? ' (ends ' + x.end_date + ')' : ''), { active: isActive(x.status) }));
+    r.procedures.forEach(x => add(x.date, 'procedure', x.display));
+    r.encounters.forEach(x => add(x.start, 'encounter', ([x.type || x.class, x.reason].filter(Boolean).join(': ') || 'Encounter') + (x.end && x.end !== x.start ? ' (until ' + x.end + ')' : '')));
+    r.immunizations.forEach(x => add(x.date, 'vaccine', x.display || x.code));
+    r.labs.filter(x => FLAGS[x.flag]).forEach(x => add(x.date, 'lab', x.display + ': ' + (x.value === null ? dash(x.textValue) : x.value + ' ' + (x.unit || '')).trim() + ' ' + FLAGS[x.flag], { flag: x.flag }));
+    return ev.sort((a, b) => byDate(a, b) || a.kind.localeCompare(b.kind));
+  }
+
+  function eventList(list) {
+    const out = [];
+    let year = null;
+    list.slice(0, CAP).forEach(e => {
+      const y = e.date ? e.date.slice(0, 4) : 'Undated';
+      if (y !== year) { year = y; out.push(el('div', y, 'pe-year')); }
+      const row = el('div', null, 'pe-ev');
+      row.append(el('span', day(e.date), 'pe-date'), el('span', e.kind, 'pe-kind ' + e.kind), el('span', e.text, e.flag ? 'pe-flag-' + e.flag : ''));
+      out.push(row);
+    });
+    if (list.length > CAP) out.push(el('p', 'Showing the first ' + CAP + ' of ' + list.length + ' events.', 'an-muted'));
+    return out;
+  }
+
+  function viewBar() {
+    const bar = el('div', null, 'pe-tabs');
+    bar.append(el('span', 'View:', 'an-muted'));
+    [['grouped', 'Active first'], ['time', 'Time order only']].forEach(([k, l]) => bar.append(tabButton(l, PE.view === k, () => { PE.view = k; draw(); }, 'view-' + k)));
+    return bar;
+  }
+
+  function timeline(r) {
+    const ev = events(r);
+    if (!ev.length) return [el('p', 'No events imported for this patient.', 'an-muted')];
+    let body = eventList(ev);
+    if (PE.view === 'grouped') {
+      body = [];
+      [['Active conditions and medications', ev.filter(e => e.active === true)], ['Resolved / not active conditions and medications', ev.filter(e => e.active === false)],
+        ['Other events: procedures, encounters, vaccines, abnormal labs', ev.filter(e => e.active === undefined)]]
+        .forEach(([title, list]) => { if (list.length) body.push(el('h4', title + ' (' + list.length + ')'), ...eventList(list)); });
+    }
+    return [viewBar(), ...body, el('p', 'Normal and unflagged labs are on the Labs / vitals tab.', 'an-muted')];
+  }
+
+  // ---- lab trends: one row per test and unit --------------------------------------------------------------------
+  const round = v => Math.round(v * 1000) / 1000;
+  const svg = (tag, attrs) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v)); return e; };
+  const COLOURS = { high: '#c62828', low: '#1565c0', abnormal: '#a84b00' };
+
+  // Line over time (evenly spaced when dates are missing), a dot per numeric value coloured by its flag, and the change first -> last
+  function trend(points) {
+    const pts = points.filter(p => p.value !== null);
+    if (pts.length < 2) return el('span', 'needs 2 numeric values', 'an-muted');
+    const W = 220, H = 52, pad = 6, vs = pts.map(p => p.value), lo = Math.min(...vs), hi = Math.max(...vs);
+    const times = pts.map(p => (p.date ? Date.parse(p.date) : NaN)), t0 = Math.min(...times), t1 = Math.max(...times);
+    const dated = times.every(Number.isFinite) && t1 > t0;
+    const x = i => pad + (W - 2 * pad) * (dated ? (times[i] - t0) / (t1 - t0) : i / (pts.length - 1));
+    const y = v => (hi === lo ? H / 2 : H - pad - (H - 2 * pad) * (v - lo) / (hi - lo));
+    const first = vs[0], last = vs[vs.length - 1], d = last - first, pct = first !== 0 ? d / Math.abs(first) * 100 : null;
+    const word = Math.abs(pct === null ? d : pct) < 5 ? '→ stable' : d > 0 ? '↑ rising' : '↓ falling';
+    const text = word + ' (' + round(first) + ' → ' + round(last) + (pct === null ? '' : ', ' + (d > 0 ? '+' : '') + Math.round(pct) + '%') + ')' + (dated ? '' : ' · spaced evenly');
+    const g = svg('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Trend: ' + text });
+    g.append(svg('polyline', { fill: 'none', stroke: '#9aa9a1', 'stroke-width': 1.5, points: pts.map((p, i) => x(i).toFixed(1) + ',' + y(p.value).toFixed(1)).join(' ') }));
+    pts.forEach((p, i) => {
+      const dot = svg('circle', { cx: x(i).toFixed(1), cy: y(p.value).toFixed(1), r: 3, fill: COLOURS[p.flag] || '#62776d' }), tip = svg('title', {});
+      tip.textContent = day(p.date) + ': ' + p.value + (FLAGS[p.flag] ? ' ' + FLAGS[p.flag] : '');
+      dot.append(tip); g.append(dot);
+    });
+    const box = el('div');
+    box.append(g, el('div', text, 'an-muted'));
+    return box;
+  }
+
+  function trends(labs, abnOnly) {
+    const groups = new Map();
+    labs.slice().sort(byDate).forEach(x => {
+      const k = JSON.stringify([x.code, x.unit, x.display]);
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(x);
+    });
+    const list = [...groups.values()].map(pts => ({ pts, last: pts[pts.length - 1], abn: pts.filter(p => FLAGS[p.flag]).length }))
+      .filter(g => !abnOnly || g.abn).sort((a, b) => b.abn - a.abn || a.last.display.localeCompare(b.last.display));
+    if (!list.length) return none('abnormal results');
+    return table(['Test', 'Results', 'Latest', 'Range seen', 'Abnormal', 'Trend'], list.map(({ pts, last, abn }) => {
+      const vs = pts.map(p => p.value).filter(v => v !== null), latest = el('div');
+      latest.append(labValue(last), el('div', day(last.date), 'an-muted'));
+      return [last.display, pts.length, latest, vs.length ? round(Math.min(...vs)) + ' – ' + round(Math.max(...vs)) : null, abn, trend(pts)];
+    }));
+  }
+
+  // The record as the server sent it, without the request status
+  function download() {
+    const a = el('a'), url = URL.createObjectURL(new Blob([JSON.stringify({ ...PE.rec, success: undefined }, null, 2)], { type: 'application/json' }));
+    a.href = url; a.download = 'patient_' + String(PE.rec.patient.id).replace(/[^a-zA-Z0-9._-]+/g, '_') + '.json';
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   // ---- record ------------------------------------------------------------------------------------------------
   function close(focusBack) {
     PE.open++; PE.rec = null;
@@ -54,10 +157,7 @@
       [['Active', sorted.filter(x => isActive(x.status))], ['Resolved / not active', sorted.filter(x => !isActive(x.status))]]
         .forEach(([title, list]) => { if (list.length) rows.push({ group: title + ' (' + list.length + ')' }, ...list.map(row)); });
     }
-    const bar = el('div', null, 'pe-tabs');
-    bar.append(el('span', 'View:', 'an-muted'));
-    [['grouped', 'Active first'], ['time', 'Time order only']].forEach(([k, l]) => bar.append(tabButton(l, PE.view === k, () => { PE.view = k; draw(); }, 'view-' + k)));
-    return [bar, table(heads, rows)];
+    return [viewBar(), table(heads, rows)];
   }
 
   function labValue(x) {
@@ -75,6 +175,7 @@
       });
       return out;
     }],
+    ['timeline', 'Timeline', timeline],
     ['conditions', 'Conditions', r => (r.conditions.length ? statusList(r.conditions, ['Onset', 'Condition', 'Code', 'Status', 'Resolved', 'Narrative'],
       x => [day(x.date), x.display, x.code, x.status, x.resolved_date, x.note]) : [none('conditions')])],
     ['medications', 'Medications', r => (r.medications.length ? statusList(r.medications, ['Prescribed', 'Medication', 'Code', 'Status', 'Ends / ended', 'Dosage'],
@@ -86,7 +187,10 @@
       box.type = 'checkbox'; box.checked = PE.abnOnly; box.id = 'peAbn';
       box.addEventListener('change', () => { PE.abnOnly = box.checked; draw(); $('peAbn').focus(); });
       label.append(box, ' abnormal results only (' + abnormal.length + ' of ' + r.labs.length + ' results)');
-      return [label, list.length ? table(['Test', 'Date', 'Result', 'Code'], list.map(x => [x.display, day(x.date), labValue(x), x.code])) : none('abnormal results'),
+      const views = el('div', null, 'pe-tabs');
+      [['trends', 'Trends'], ['results', 'All results']].forEach(([k, l]) => views.append(tabButton(l, PE.labView === k, () => { PE.labView = k; draw(); }, 'lab-' + k)));
+      const results = () => (list.length ? table(['Test', 'Date', 'Result', 'Code'], list.map(x => [x.display, day(x.date), labValue(x), x.code])) : none('abnormal results'));
+      return [views, label, PE.labView === 'trends' ? trends(r.labs, PE.abnOnly) : results(),
         el('p', 'Flags come from the result’s own H/L flag, its reference range, or the limit in the demo terminology dictionary (not clinician reviewed).', 'an-muted')];
     }],
     ['procedures', 'Procedures', r => (r.procedures.length ? [table(['Date', 'Procedure', 'Code', 'Narrative'], r.procedures.map(x => [day(x.date), x.display, x.code, x.note]))] : [none('procedures')])],
@@ -109,7 +213,10 @@
     title.append(el('h3', p.name || p.id), el('div', (p.name ? 'id ' + p.id + ' · ' : '') + (p.gender || 'gender unknown') + ' · ' +
       (p.age === null ? 'age unknown' : p.age + ' years') + ' · born ' + (p.birth_date || 'unknown'), 'an-muted'));
     shut.type = 'button'; shut.addEventListener('click', () => close(true));
-    head.append(title, shut);
+    const save = el('button', 'Download JSON'), tools = el('div', null, 'run-tools');
+    save.type = 'button'; save.addEventListener('click', download);
+    tools.append(save, shut);
+    head.append(title, tools);
     const chips = el('div');
     [['conditions', 'conditions'], ['medications', 'medications'], ['labs', 'labs / vitals'], ['procedures', 'procedures'], ['encounters', 'encounters'], ['allergies', 'allergies'], ['immunizations', 'vaccines']]
       .forEach(([k, l]) => chips.append(el('span', r.counts[k] + (r.truncated[k] ? '+' : '') + ' ' + l, 'pe-chip')));
@@ -129,7 +236,7 @@
     try {
       const r = await api('/api/explorer/patient', new URLSearchParams({ id, population: $('cqBatch').value }));
       if (mine !== PE.open) return;
-      Object.assign(PE, { rec: r, tab: 'overview', abnOnly: false });
+      Object.assign(PE, { rec: r, tab: 'overview', abnOnly: false, labView: 'trends' });
       draw();
     } catch (e) { if (mine === PE.open) box.replaceChildren(el('p', 'Error: ' + e.message, 'status-output error')); }
   }
