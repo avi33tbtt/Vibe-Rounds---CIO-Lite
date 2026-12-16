@@ -18,7 +18,7 @@
   }
 
   function clear() { shown++; box.replaceChildren(); say('', ''); }
-  const label = () => { $('popSummary').textContent = sel.value ? '(' + sel.options[sel.selectedIndex].text + ')' : '(all batches)'; };
+  const label = () => { $('popDelete').disabled = !sel.value; $('popSummary').textContent = sel.value ? '(' + sel.options[sel.selectedIndex].text + ')' : '(all batches)'; };
 
   async function refresh() {
     const keep = sel.value;
@@ -72,6 +72,33 @@
     btn.disabled = false;
   }
 
+  async function remove() {
+    const value = sel.value, btn = $('popDelete');
+    if (!value) return;
+    const group = value.startsWith('group:'), name = group ? value.slice(6) : value;
+    if (!window.confirm((group ? 'Delete the whole batch group "' + name + '" and every batch in it?' : 'Delete batch "' + name + '"?') +
+      '\nAll its patients and records are removed. This cannot be undone.')) return;
+    clear();
+    btn.disabled = true;
+    say('info', 'Deleting…');
+    try {
+      const r = await fetch((group ? '/api/batch-groups/' : '/api/batches/') + encodeURIComponent(name), { method: 'DELETE' });
+      if (r.status === 401) { location.href = '/login'; return; }
+      const d = await r.json().catch(() => null);
+      if (!r.ok || !d || !d.success) throw new Error((d && d.error) || 'HTTP ' + r.status);
+      sel.value = '';
+      await refresh();
+      say('success', 'Deleted: ' + d.deleted.join(', '));
+    } catch (e) { say('error', e.message); label(); }
+  }
+
+  // Shown only to those who may import (the server checks again)
+  fetch('/api/auth/me').then(r => r.json()).then(d => {
+    const p = (d.success && d.user.permissions) || [];
+    $('popDelete').hidden = !(p.includes('*') || p.includes('data:import'));
+  }).catch(() => {});
+
+  $('popDelete').addEventListener('click', remove);
   $('popView').addEventListener('click', view);
   $('popAll').addEventListener('click', () => { sel.value = ''; clear(); label(); });
   sel.addEventListener('change', () => { clear(); label(); });

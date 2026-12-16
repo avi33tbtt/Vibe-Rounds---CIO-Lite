@@ -2,7 +2,8 @@
 // Population / batch routes: what is in the database (batches and batch groups, with record counts) and the details of one population.
 // Taken from VibeRounds-Clinical-Analytics-App (server.js /api/db-overview and population-details, population.js).
 // Cohorts are left out: a population is one batch, a batch group (name, name_1, name_2 ...) or everything.
-// Read-only: every query runs in a read-only transaction on the verified read-only connection.
+// Reading runs in a read-only transaction on the verified read-only connection. Deleting uses the main connection and
+// is gated before it gets here: administrator (auth.js) and import password (routes-import.js).
 const pop = require('./population');
 const { verifyReadOnly } = require('./readonly');
 const { listTables } = require('./custom-views');
@@ -72,8 +73,30 @@ async function details(db, key) {
   };
 }
 
+const BATCH_TABLES = [...Object.keys(TYPES), 'organization'];
+
+// kind = 'batch' | 'group'. The name must be exactly a stored one, so a near miss never deletes something else.
+// Drops the batch tables in one transaction. -> the deleted batch names
+async function remove(pool, kind, name) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { batches } = await listTables(client);
+    const members = /^[a-z0-9_]+$/.test(name) ? pop.suffixes(`${kind}:${name}`, batches) : [];
+    if (!members.length) throw bad(kind === 'group' ? 'Batch group not found.' : 'Batch not found.', 404);
+    for (const s of members) {   // s is [a-z0-9_] only (listTables)
+      for (const t of BATCH_TABLES) await client.query(`DROP TABLE IF EXISTS fhir_${t}_${s}`);
+    }
+    await client.query('COMMIT');
+    return members;
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally { client.release(); }
+}
+
 // readPool is a pool, or a function returning it (the pool may be made after start-up)
-function register(app, readPoolOrGetter) {
+function register(app, readPoolOrGetter, pool) {
   const getPool = typeof readPoolOrGetter === 'function' ? readPoolOrGetter : () => readPoolOrGetter;
   async function readOnly(work) {
     const client = await (await verifyReadOnly(getPool())).connect();
@@ -92,8 +115,18 @@ function register(app, readPoolOrGetter) {
     }
   });
   route('/api/population/overview', 'Database overview', c => overview(c));
+  const del = (path, kind) => app.delete(path, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try { res.json({ success: true, deleted: await remove(pool, kind, req.params.name) }); }
+    catch (e) {
+      console.error('Delete failed:', e.status ? e.message : (e.code || 'error'));
+      res.status(e.status || 500).json({ success: false, error: e.status ? e.message : 'Delete failed' });
+    }
+  });
+  del('/api/batches/:name', 'batch');
+  del('/api/batch-groups/:name', 'group');
   // ?population=group:<base> | batch:<suffix> | (empty: every batch)
   route('/api/population/details', 'Population details', (c, req) => details(c, typeof req.query.population === 'string' ? req.query.population : ''));
 }
 
-module.exports = { register, overview, details };
+module.exports = { register, overview, details, remove };

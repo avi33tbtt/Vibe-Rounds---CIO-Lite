@@ -8,10 +8,12 @@
   const denied = error => new Response(JSON.stringify({ success: false, error }), { status: 403, headers: { 'Content-Type': 'application/json' } });
   window.fetch = async function (url, opts) {
     const method = String((opts && opts.method) || 'GET').toUpperCase();
-    if (method !== 'POST' || !GATED.includes(new URL(url, location.href).pathname)) return realFetch(url, opts);
+    const path = new URL(url, location.href).pathname;
+    const del = method === 'DELETE' && /^\/api\/(batches|batch-groups)\//.test(path);
+    if (!del && !(method === 'POST' && GATED.includes(path))) return realFetch(url, opts);
     let pw = get();
     for (let attempt = 0; attempt < 3; attempt++) {
-      if (!pw) pw = window.prompt((attempt ? 'Wrong password. ' : '') + 'Import password (required to add data to the database):') || '';
+      if (!pw) pw = window.prompt((attempt ? 'Wrong password. ' : '') + 'Import password (required to ' + (del ? 'delete data from' : 'add data to') + ' the database):') || '';
       if (!pw) return denied('Cancelled: no import password entered.');
       const r = await realFetch(url, Object.assign({}, opts, { headers: Object.assign({}, opts.headers, { 'X-Import-Password': pw }) }));
       const d = r.status === 401 ? await r.clone().json().catch(() => ({})) : {};

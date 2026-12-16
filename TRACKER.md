@@ -44,8 +44,8 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 ### Output and chat (S each)
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
-### Population / batch (M, split)
-- [ ] P01c (S) Delete a batch or group: routes (administrator, import password) and button
+### Population / batch
+All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Patient data explorer (M, split)
 - [ ] E01a (S) Routes: `/api/explorer/patients` and `/api/explorer/patient` on the chosen population
