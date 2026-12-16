@@ -22,3 +22,4 @@ Tasks move here from [TRACKER.md](TRACKER.md) when finished.
 | 2026-12-16 | T06e | `/api/import-fhir`: coverage and EOB (`insurance-rows.js`), commit, response counts | commit `T06e`; tested on PostgreSQL 16 |
 | 2026-12-16 | T07a | Markup: consent notice, file picker, progress, results area | commit `T07a`; case-file and marketplace blocks left out |
 | 2026-12-16 | T07b | `import-read.js`: read JSON, NDJSON, CSV; `processFhirData` | commit `T07b`; file names escaped |
+| 2026-12-16 | T07c | `import-results.js`: results, paging, download | commit `T07c`; all file values escaped |
