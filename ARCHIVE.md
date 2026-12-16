@@ -15,3 +15,4 @@ Tasks move here from [TRACKER.md](TRACKER.md) when finished.
 | 2026-12-16 | T05a | `schema.js`: schema and startup SQL (FHIR, insurance and messages tables) | commit `T05a`; run twice on PostgreSQL 16 |
 | 2026-12-16 | T05b | `routes-db.js`: `hello`, `init-schema`, run startup SQL | commit `T05b` |
 | 2026-12-16 | T05c | Database tab markup and `database.js`: buttons, connected card | commit `T05c`; browser-tested with PostgreSQL 16 |
+| 2026-12-16 | T06a | `routes-import.js`: import password gate, browser password prompt (`data:import` permission was done in T03b) | commit `T06a`; browser-tested |

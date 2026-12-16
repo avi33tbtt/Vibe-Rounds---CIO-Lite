@@ -6,6 +6,7 @@ const { createPool, describeTarget } = require('./db');
 const { securityHeaders, jsonParser, listenHost } = require('./http');
 const auth = require('./auth');
 const dbRoutes = require('./routes-db');
+const { passwordGate } = require('./routes-import');
 const { STARTUP_SQL } = require('./schema');
 
 const app = express();
@@ -19,7 +20,7 @@ app.set('strict routing', true);
 // request never has its body read.
 app.use(securityHeaders());
 const signIn = auth.setup(app, () => pool);   // gate, /login, /api/auth/*
-// (T06a) import password gate
+app.use(passwordGate());
 app.use(jsonParser());
 
 dbRoutes.register(app, pool);

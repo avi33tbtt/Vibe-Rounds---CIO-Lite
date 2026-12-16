@@ -1,4 +1,26 @@
 'use strict';
+// Import password: asked once per browser tab (kept in sessionStorage) and sent in the X-Import-Password header
+(function () {
+  const GATED = ['/api/import-fhir', '/api/init-schema'], KEY = 'cioImportPw', realFetch = window.fetch.bind(window);
+  const get = () => { try { return sessionStorage.getItem(KEY) || ''; } catch (e) { return ''; } };
+  const set = v => { try { v ? sessionStorage.setItem(KEY, v) : sessionStorage.removeItem(KEY); } catch (e) {} };
+  // Status 403, so that it does not look like a sign-in problem
+  const denied = error => new Response(JSON.stringify({ success: false, error }), { status: 403, headers: { 'Content-Type': 'application/json' } });
+  window.fetch = async function (url, opts) {
+    const method = String((opts && opts.method) || 'GET').toUpperCase();
+    if (method !== 'POST' || !GATED.includes(new URL(url, location.href).pathname)) return realFetch(url, opts);
+    let pw = get();
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (!pw) pw = window.prompt((attempt ? 'Wrong password. ' : '') + 'Import password (required to add data to the database):') || '';
+      if (!pw) return denied('Cancelled: no import password entered.');
+      const r = await realFetch(url, Object.assign({}, opts, { headers: Object.assign({}, opts.headers, { 'X-Import-Password': pw }) }));
+      const d = r.status === 401 ? await r.clone().json().catch(() => ({})) : {};
+      if (d.code !== 'IMPORT_PASSWORD_REQUIRED') { if (r.ok) set(pw); return r; }
+      set(''); pw = '';
+    }
+    return denied('Wrong import password.');
+  };
+})();
 // Tab switching; the last open tab is remembered
 (function () {
   const tabs = [...document.querySelectorAll('.tab')];
@@ -49,6 +71,7 @@
     try {
       const r = await fetch('/api/auth/logout', { method: 'POST' });
       if (!r.ok) throw new Error();
+      try { sessionStorage.removeItem('cioImportPw'); } catch (e) {}
       location.href = '/login';
     } catch (e) { out.disabled = false; alert('Sign-out failed. You are still signed in.'); }
   });
