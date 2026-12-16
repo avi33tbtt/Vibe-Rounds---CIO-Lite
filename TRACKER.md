@@ -60,7 +60,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Reference ranges tab (L, split)
-- [ ] R01a (S) Server: `lab-ranges.js` with self-test; lab limit table and settings in the start-up schema
 - [ ] R01b (S) Routes: list, settings switches, add / delete a range, lab units
 - [ ] R01c (S) Routes: CSV export and import (preview, then save)
 - [ ] R01d (S) UI: Reference ranges tab (list, add / edit / delete, reset, switches)

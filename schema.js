@@ -209,6 +209,27 @@ const STARTUP_SQL = `
       );
       CREATE INDEX IF NOT EXISTS idx_code_enrichment_status ON code_enrichment(status);
 
+      -- App settings (read by the Reference ranges switches lab_ranges_use_demo and lab_ranges_convert; same shape as llm.js)
+      CREATE TABLE IF NOT EXISTS app_settings (key text PRIMARY KEY, value text NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
+
+      -- Reference ranges (lab limits only): one reviewer range per (LOINC code, unit, sex, age band). No patient data.
+      -- key = LOINC code; key2 = unit / sex / age band packed by lab-ranges.js encodeKey2(). Closed to the read-only role.
+      CREATE TABLE IF NOT EXISTS concept_overrides (
+        id SERIAL PRIMARY KEY,
+        kind VARCHAR(20) NOT NULL CHECK (kind IN ('lab_limit')),
+        key VARCHAR(100) NOT NULL,
+        key2 VARCHAR(100) NOT NULL DEFAULT '',
+        decision VARCHAR(10) NOT NULL CHECK (decision IN ('accepted','rejected','edited')),
+        label VARCHAR(200),
+        abnormal_low NUMERIC,
+        abnormal_high NUMERIC,
+        note VARCHAR(500),
+        source VARCHAR(20) NOT NULL DEFAULT 'manual',
+        reviewed_by VARCHAR(60) NOT NULL,
+        reviewed_at TIMESTAMP DEFAULT NOW(),
+        UNIQUE (kind, key, key2)
+      );
+
       -- Initialize messages table for hello world endpoint
       CREATE TABLE IF NOT EXISTS messages (
         id SERIAL PRIMARY KEY,
