@@ -24,7 +24,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Header (M, split)
-- [ ] T04a (S) `public/index.html` shell and `styles.css`: header, Database and Import data tabs, tab switching
 - [ ] T04b (S) `app.js`: connection pill, signed-in email, Sign out
 
 ### Database tab (L, split)

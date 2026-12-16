@@ -1,5 +1,34 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CIO Lite</title></head>
-<body><h1>CIO Lite</h1><p>Setup in progress.</p></body>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CIO Lite</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230d6b50'/%3E%3Cpath d='M4 17h6l3-7 5 13 3-6h7' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+</head>
+<body>
+<header class="branding">
+  <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M3 17h6l3-7 5 13 3-6h8" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+  <h1>CIO Lite</h1>
+  <button type="button" class="conn-pill" id="connPill" data-state="unknown" title="Click to re-check the database connection"><i></i><span>Checking database…</span></button>
+  <span id="whoami" class="an-muted"></span>
+  <button type="button" id="signOutBtn" hidden>Sign out</button>
+  <a href="https://avi33tbtt.github.io" target="_blank" rel="noopener" class="site-link">Project site</a>
+</header>
+<nav class="tabs" aria-label="Sections">
+  <button type="button" class="tab active" data-tab="tab1">Database</button>
+  <button type="button" class="tab" data-tab="tab4">Import data</button>
+</nav>
+<main class="tab-content">
+  <section class="tab-panel active" id="tab1">
+    <div class="page-head"><h2>Database connection</h2><p>CIO Lite keeps standardized FHIR data in PostgreSQL. Initialize the schema once, then check the connection before you import data.</p></div>
+  </section>
+  <section class="tab-panel" id="tab4">
+    <div class="page-head"><h2>Import data</h2></div>
+  </section>
+</main>
+<script src="/app.js"></script>
+</body>
 </html>
