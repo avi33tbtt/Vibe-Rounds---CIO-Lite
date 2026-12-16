@@ -54,6 +54,7 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Code enrichment (L, split)
+All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### V3 / V5 modes (M, split; needs Code enrichment)
 - [ ] M01a (S) Server: enrichment join in `custom-views.js`, `v3` / `v5` in the SQL guard and prompts, domain choice
