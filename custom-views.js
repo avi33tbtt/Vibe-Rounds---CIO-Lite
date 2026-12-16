@@ -1,6 +1,7 @@
 'use strict';
 // The views a custom query may read (p, dx, ob, rx, pr, en, al, im, cv, cl, ref), built over the chosen batches.
 // Taken from VibeRounds-Clinical-Analytics-App (analytics.js, resolveScope). Cohorts and code enrichment are left out.
+const pop = require('./population');
 const bad = (msg, status) => Object.assign(new Error(msg), { status });
 const tbl = (type, s) => `fhir_${type}_${s}`;
 
@@ -12,11 +13,12 @@ async function listTables(db) {
   return { names, batches };
 }
 
-// batchId empty = all batches. -> { with, batches, asOf, patients }
+// batchId empty = all batches; otherwise a batch name, 'batch:<suffix>' or 'group:<base>' (population.js). -> { with, batches, asOf, patients }
 async function buildScope(db, batchId) {
   const { names, batches } = await listTables(db);
-  const suffixes = batchId ? batches.filter(s => s === String(batchId).toLowerCase()) : batches;
-  if (!suffixes.length) throw bad(batchId ? 'That batch was not found.' : 'No imported data found. Import a batch or generate synthetic data first.', 404);
+  const key = batchId ? pop.toKey(String(batchId)) : null;
+  const suffixes = batchId ? pop.suffixes(key, batches) : batches;
+  if (!suffixes.length) throw bad(batchId ? 'That batch or batch group was not found.' : 'No imported data found. Import a batch or generate synthetic data first.', 404);
     const un = (type, cols, emptyCols) => {
       const parts = suffixes.filter(s => names.has(tbl(type, s))).map(s => `SELECT ${cols} FROM ${tbl(type, s)}`);
       return parts.length ? parts.join(' UNION ALL ') : `SELECT ${emptyCols} WHERE false`;

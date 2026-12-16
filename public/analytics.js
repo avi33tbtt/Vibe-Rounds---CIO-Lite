@@ -56,6 +56,7 @@
       }
       say('success', 'Imported batch "' + batch + '" (tables end in _' + table.toLowerCase() + '): ' + made + (skipped ? '. ' + skipped + ' resources skipped.' : '.'));
       if (window.checkDatabase) window.checkDatabase();
+      if (window.CioPopulation) window.CioPopulation.refresh();
     } catch (e) {
       say('error', 'Error: ' + e.message + (sent ? ' ' + sent.toLocaleString() + ' resources were already imported; run it again with the same settings to finish.' : ''));
     } finally {

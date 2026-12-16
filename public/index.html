@@ -135,6 +135,19 @@
   </section>
   <section class="tab-panel" id="tab5">
     <div class="page-head"><h2>Analytics</h2></div>
+    <details class="card" id="popPanel" open>
+      <summary>Population / batch <span id="popSummary" class="an-muted"></span></summary>
+      <p class="an-muted">Choose whose data <strong>Ask in plain English</strong> runs on: every batch, one batch, or a batch group (name, name_1, name_2 …).</p>
+      <div class="form-grid">
+        <label>Population / batch<select id="cqBatch"><option value="">All batches</option></select></label>
+      </div>
+      <div class="btn-row">
+        <button type="button" id="popView" class="btn-primary">View details</button>
+        <button type="button" id="popAll">Use full population</button>
+      </div>
+      <div id="popStatus" class="status-output" role="status"></div>
+      <div id="popDetails"></div>
+    </details>
     <details class="card" open>
       <summary>Generate synthetic data</summary>
       <p class="an-muted">Creates made-up but clinically linked FHIR R4 patients with SNOMED CT, LOINC and RxNorm codes. The same seed and settings give the same patients on the same day. Large batches take a while to import.</p>
@@ -161,7 +174,6 @@
       <summary>Ask in plain English</summary>
       <p class="an-muted">The AI model (see AI settings) writes a read-only query from your question. It gets the question, the table layout and demo codes, not patient records. Do not type patient identifiers into the question.</p>
       <div class="form-grid">
-        <label>Population / batch<select id="cqBatch"><option value="">All batches</option></select></label>
         <label>Method<select id="cqMode"><option value="v1">V1 · Text</option><option value="v2" selected>V2 · Codes</option><option value="v4">V4 · Codes + time</option></select></label>
       </div>
       <div id="cqChatLog" class="chat-log" role="log" aria-live="polite" aria-label="Conversation with the query assistant"></div>
@@ -240,5 +252,6 @@
 <script src="/chats.js"></script>
 <script src="/output.js"></script>
 <script src="/custom.js"></script>
+<script src="/population.js"></script>
 </body>
 </html>

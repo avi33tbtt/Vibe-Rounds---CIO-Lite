@@ -17,17 +17,6 @@
     return d;
   }
 
-  async function loadBatches() {
-    const sel = $('cqBatch'), keep = sel.value;
-    try {
-      const d = await api('/api/analytics/custom/batches');
-      sel.replaceChildren(new Option('All batches', ''), ...d.batches.map(b => new Option(b, b)));
-      if (d.batches.includes(keep)) sel.value = keep;
-      if (status.dataset.from === 'batches') say('', '');
-      status.dataset.from = '';
-    } catch (e) { say('error', e.message); status.dataset.from = 'batches'; }
-  }
-
   async function busy(work) {
     const buttons = [$('cqRun')];
     buttons.forEach(b => { b.disabled = true; });
@@ -201,6 +190,4 @@
   intentChanged();
   $('cqRun').addEventListener('click', run);
   $('cqMode').addEventListener('input', () => { $('cqSql').value = ''; $('cqExplain').textContent = ''; say('', ''); });
-  // The batch list is read each time the panel is opened, so new imports show up
-  $('cqPanel').addEventListener('toggle', () => { if ($('cqPanel').open) loadBatches(); });
 })();
