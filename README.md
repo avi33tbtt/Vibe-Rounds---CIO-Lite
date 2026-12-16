@@ -1,4 +1,4 @@
-# CIO Lite
+# Vibe Rounds - CIO Lite
 
 Sign-in, database setup and FHIR data import, taken from [VibeRounds-Clinical-Analytics-App](https://github.com/avi33tbtt/VibeRounds-Clinical-Analytics-App).
 

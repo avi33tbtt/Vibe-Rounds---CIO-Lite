@@ -1,7 +1,7 @@
 {
   "name": "cio-lite",
   "version": "0.1.0",
-  "description": "CIO Lite: sign-in, database setup and FHIR data import",
+  "description": "Vibe Rounds - CIO Lite: sign-in, database setup and FHIR data import",
   "main": "server.js",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",

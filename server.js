@@ -96,7 +96,7 @@ async function start() {
   const host = listenHost();
   app.listen(port, host, err => {
     if (err) { console.error('Could not start:', err.message); process.exit(1); }
-    console.log(`CIO Lite running at http://${host}:${port}`);
+    console.log(`Vibe Rounds - CIO Lite running at http://${host}:${port}`);
   });
 }
 

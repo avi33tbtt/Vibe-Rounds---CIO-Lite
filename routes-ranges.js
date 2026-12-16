@@ -9,8 +9,11 @@
 //                                           add or replace one range for (code, unit, sex, age band)   (administrator)
 //   DELETE /api/overrides/:id               remove one range ("reset to default")   (administrator)
 //   GET    /api/lab-units?code=<LOINC>      -> { units: [units seen for that code in the imported data] }
+//   GET    /api/lab-ranges/export.csv       your ranges as CSV (?demo=1 adds the demo defaults)
+//   POST   /api/lab-ranges/import           { csv, save?: true }   without save: a preview (nothing written); with save: every row is checked with the same
+//                                           rules as POST /api/overrides and all rows are written in ONE statement, only when every row is valid   (administrator)
 // Ranges and settings live in concept_overrides and app_settings (main connection; both closed to the read-only role).
-// Units are read through the verified read-only connection. CSV export and import are R01c.
+// Units are read through the verified read-only connection.
 // Self-test (no database): node routes-ranges.js --selftest
 
 const LR = require('./lab-ranges');
@@ -77,7 +80,7 @@ function register(app, pool, getReadPool) {
     } catch (e) {
       const missing = e.code === '42P01';
       console.error(what + ' failed:', e.status ? e.message : (e.code || 'error'));
-      res.status(e.status || 500).json({ success: false, error: e.status ? e.message : missing ? 'The reference ranges table is missing: restart the app or run Initialize.' : what + ' failed' });
+      res.status(e.status || 500).json({ success: false, ...(e.extra || {}), error: e.status ? e.message : missing ? 'The reference ranges table is missing: restart the app or run Initialize.' : what + ' failed' });
     }
   });
   const setting = async key => { try { const r = await pool.query('SELECT value FROM app_settings WHERE key = $1', [key]); return r.rows[0] ? r.rows[0].value : null; } catch (e) { return null; } };
@@ -114,6 +117,49 @@ function register(app, pool, getReadPool) {
     const r = await pool.query("DELETE FROM concept_overrides WHERE id = $1 AND kind = 'lab_limit' RETURNING id", [Number(req.params.id)]);
     if (!r.rowCount) throw bad('Range not found', 404);
     return { deleted: r.rows[0].id };
+  });
+
+  const variantKey = v => [v.code, String(v.unit || '').toLowerCase(), v.sex || '', has(v.ageMin) ? v.ageMin : -1, has(v.ageMax) ? v.ageMax : -1].join('|');
+  const loadRanges = async () => (await pool.query(`SELECT ${COLS} FROM concept_overrides WHERE kind = 'lab_limit' AND decision <> 'rejected' ORDER BY reviewed_at DESC, id DESC LIMIT 5000`)).rows.map(rangeRow);
+
+  // CSV download (a file, not JSON)
+  app.get('/api/lab-ranges/export.csv', async (req, res) => {
+    try {
+      if (!req.user || req.user.id == null) throw bad('Sign in required.', 401);
+      const list = (await loadRanges()).map(r => ({ code: r.code, unit: r.unit, low: r.low, high: r.high, sex: r.sex, ageMin: r.ageMin, ageMax: r.ageMax, note: r.note }));
+      if (req.query && req.query.demo === '1') for (const d of LR.RANGE_SEED) list.push({ code: d.code, unit: d.unit, low: d.low, high: d.high, sex: d.sex, ageMin: d.ageMin, ageMax: d.ageMax, note: d.note });
+      res.set('Content-Type', 'text/csv; charset=utf-8').set('Content-Disposition', 'attachment; filename="reference-ranges.csv"').set('Cache-Control', 'no-store').send(LR.rangesToCsv(list));
+    } catch (e) {
+      console.error('Exporting reference ranges failed:', e.status ? e.message : (e.code || 'error'));
+      res.status(e.status || 500).json({ success: false, error: e.status ? e.message : 'Exporting reference ranges failed' });
+    }
+  });
+
+  route('post', '/api/lab-ranges/import', 'Importing reference ranges', async req => {
+    const b = req.body;
+    if (!b || typeof b !== 'object' || Array.isArray(b) || typeof b.csv !== 'string') throw bad('Send { csv: "..." }');
+    if (b.save !== undefined && typeof b.save !== 'boolean') throw bad('save must be true or false');
+    const parsed = LR.parseRangesCsv(b.csv);
+    if (parsed.errors.length) throw bad(parsed.errors[0]);
+    const have = new Set((await loadRanges()).map(variantKey));
+    const rows = parsed.rows.map(r => ({ line: r.line, ok: r.ok, errors: r.errors, value: r.value, note: r.note, action: r.ok ? (have.has(variantKey(r.value)) ? 'replace' : 'add') : 'skip', appliesTo: r.ok ? LR.describe(r.value) : null }));
+    const summary = { rows: rows.length, valid: rows.filter(r => r.ok).length, invalid: rows.filter(r => !r.ok).length, add: rows.filter(r => r.action === 'add').length, replace: rows.filter(r => r.action === 'replace').length };
+    if (b.save !== true) return { saved: false, summary, rows };
+    if (summary.invalid) throw Object.assign(bad('Nothing was saved: fix the rows marked invalid first.'), { extra: { summary, rows } });
+    if (!rows.length) throw bad('The file has no rows.');
+    const who = String(req.user.email || '').slice(0, 60);
+    // Every row goes through the same checks as a single range (clean); one bad row stops the whole save
+    const cleaned = parsed.rows.map(r => clean({ kind: 'lab_limit', decision: 'edited', key: r.value.code, unit: r.value.unit, sex: r.value.sex, age_min: r.value.ageMin, age_max: r.value.ageMax,
+      abnormal_low: r.value.low, abnormal_high: r.value.high, note: r.note }, who));
+    const seen = new Set(); for (const o of cleaned) { const k = o.key + '\u0000' + o.key2; if (seen.has(k)) throw bad('The file has the same range twice (' + o.key + ', ' + o.key2 + '). Nothing was saved.'); seen.add(k); }
+    const col = k => cleaned.map(o => o[k]);
+    await pool.query(`INSERT INTO concept_overrides (kind, key, key2, decision, abnormal_low, abnormal_high, note, source, reviewed_by)
+      SELECT 'lab_limit', t.key, t.key2, 'edited', t.lo, t.hi, t.note, 'manual', $6::text
+      FROM unnest($1::text[], $2::text[], $3::numeric[], $4::numeric[], $5::text[]) AS t(key, key2, lo, hi, note)
+      ON CONFLICT (kind, key, key2) DO UPDATE SET decision = EXCLUDED.decision, abnormal_low = EXCLUDED.abnormal_low, abnormal_high = EXCLUDED.abnormal_high,
+        note = EXCLUDED.note, source = EXCLUDED.source, reviewed_by = EXCLUDED.reviewed_by, reviewed_at = NOW()`,
+      [col('key'), col('key2'), col('abnormal_low'), col('abnormal_high'), col('note'), who]);
+    return { saved: true, summary, rows };
   });
 
   route('get', '/api/lab-units', 'Listing units', async req => {
@@ -170,6 +216,20 @@ module.exports.selftest = async () => {
   assert.strictEqual((await call('delete /api/overrides/:id', { params: { id: '1; DROP' } })).code, 400);
   for (const c of [undefined, "x'; DROP", 'a b', ['1', '2'], '']) assert.strictEqual((await call('get /api/lab-units', { query: { code: c } })).code, 400, 'bad code');
   assert.strictEqual((await call('get /api/lab-units', { query: { code: '718-7' } })).code, 503, 'no read-only connection');
+  // CSV: preview writes nothing; save refuses the whole file when one row is bad; export is a CSV file
+  rows = [];
+  const csv = 'code,unit,low,high,sex,age_min,age_max,note\n718-7,g/dL,13,17,M,18,,x\n2339-0,mg/dL,65,95,,,,\n';
+  log.length = 0; r = await call('post /api/lab-ranges/import', { body: { csv } });
+  assert.deepStrictEqual([r.code, r.out.saved, r.out.summary.add, r.out.summary.invalid], [200, false, 2, 0]); assert.ok(!log.some(l => /^INSERT/.test(l.sql)), 'preview writes nothing');
+  log.length = 0; r = await call('post /api/lab-ranges/import', { body: { csv: csv + '3094-0,mg/dL,20,7,,,,\n', save: true } });
+  assert.strictEqual(r.code, 400); assert.strictEqual(r.out.summary.invalid, 1); assert.ok(r.out.rows && !log.some(l => /^INSERT/.test(l.sql)), 'one bad row saves nothing');
+  log.length = 0; r = await call('post /api/lab-ranges/import', { body: { csv, save: true } });
+  assert.deepStrictEqual([r.code, r.out.saved], [200, true]); const ins = log.filter(l => /^INSERT/.test(l.sql)); assert.strictEqual(ins.length, 1, 'one statement'); assert.deepStrictEqual(ins[0].p[0], ['718-7', '2339-0']); assert.strictEqual(ins[0].p[5], 'a@b.c');
+  for (const b of [undefined, {}, { csv: 5 }, { csv, save: 'yes' }, { csv: '' }]) assert.strictEqual((await call('post /api/lab-ranges/import', { body: b })).code, 400);
+  assert.strictEqual((await call('post /api/lab-ranges/import', { body: { csv }, user: null })).code, 401);
+  { const h = {}; let sent; const res = { set(k, v) { if (typeof k === 'object') Object.assign(h, k); else h[k] = v; return res; }, status() { return res; }, json() { return res; }, send(x) { sent = x; return res; } };
+    await handlers['get /api/lab-ranges/export.csv']({ user: { id: 1 }, query: { demo: '1' } }, res);
+    assert.ok(/text\/csv/.test(h['Content-Type']) && /reference-ranges\.csv/.test(h['Content-Disposition'])); assert.ok(sent.split('\n').length > LR.RANGE_SEED.length, 'demo rows added'); }
   console.log('routes-ranges selftest ok');
 };
 if (require.main === module && process.argv.includes('--selftest')) module.exports.selftest().catch(e => { console.error(e); process.exit(1); });

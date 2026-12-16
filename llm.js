@@ -134,7 +134,7 @@ async function request(cfg, messages, { fetchImpl = globalThis.fetch, timeoutMs 
     body = { model: cfg.model, max_tokens: maxTokens, ...(system.trim() ? { system: system.trim() } : {}), messages: turns, ...(temperature !== undefined ? { temperature } : {}) };
   } else {
     headers.Authorization = `Bearer ${cfg.apiKey}`;
-    if (cleanProvider(cfg.provider) === 'openrouter' || !cleanProvider(cfg.provider)) headers['X-Title'] = 'CIO Lite';
+    if (cleanProvider(cfg.provider) === 'openrouter' || !cleanProvider(cfg.provider)) headers['X-Title'] = 'Vibe Rounds - CIO Lite';
     const newOpenAi = cleanProvider(cfg.provider) === 'openai';   // current ChatGPT models need max_completion_tokens and accept only the default temperature
     body = { model: cfg.model, messages, [newOpenAi ? 'max_completion_tokens' : 'max_tokens']: maxTokens, ...(temperature !== undefined && !newOpenAi ? { temperature } : {}), ...(json ? { response_format: { type: 'json_object' } } : {}) };
   }

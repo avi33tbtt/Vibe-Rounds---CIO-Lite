@@ -1,4 +1,4 @@
--- CIO Lite: SELECT-only database role for running AI-written SQL.
+-- Vibe Rounds - CIO Lite: SELECT-only database role for running AI-written SQL.
 -- Run ONCE as a database administrator, with your own values:
 --   psql "<admin connection to the app database>" -v ro_password='long-random-password' \
 --        -v owner_role='role_the_app_connects_as' -v db_name='database_name' -f db-readonly.sql

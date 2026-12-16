@@ -60,7 +60,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Reference ranges tab (L, split)
-- [ ] R01c (S) Routes: CSV export and import (preview, then save)
 - [ ] R01d (S) UI: Reference ranges tab (list, add / edit / delete, reset, switches)
 - [ ] R01e (S) UI: CSV download, preview and import
 - [ ] R01f (S) Patient explorer: flag lab results with these ranges
