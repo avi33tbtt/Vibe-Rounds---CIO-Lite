@@ -23,3 +23,4 @@ Tasks move here from [TRACKER.md](TRACKER.md) when finished.
 | 2026-12-16 | T07a | Markup: consent notice, file picker, progress, results area | commit `T07a`; case-file and marketplace blocks left out |
 | 2026-12-16 | T07b | `import-read.js`: read JSON, NDJSON, CSV; `processFhirData` | commit `T07b`; file names escaped |
 | 2026-12-16 | T07c | `import-results.js`: results, paging, download | commit `T07c`; all file values escaped |
+| 2026-12-16 | T07d | `explorer.js`: toolbar, patients, conditions, observations, medications | commit `T07d`; inline click handlers replaced |
