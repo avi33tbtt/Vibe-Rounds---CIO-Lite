@@ -74,6 +74,21 @@
       run.btn[what] = b; run.word = Object.assign(run.word || {}, { [what]: word });
       tools.append(b);
     });
+    if (run.sql) {
+      tools.append(window.CioSaved ? CioSaved.copyButton(() => run.sql) : el('span'));
+      const sv = el('button', 'Save query', 'btn-small');
+      sv.type = 'button';
+      sv.title = 'Keep this query in Saved queries';
+      sv.addEventListener('click', async () => {
+        sv.disabled = true;
+        try {
+          const d = await CioSaved.save({ title: run.title, mode: run.mode, sql: run.sql });
+          sv.textContent = d.already ? 'Already saved' : 'Saved';
+          say('success', d.already ? 'That query was already in Saved queries.' : 'Saved the query "' + run.title + '" to Saved queries.');
+        } catch (e) { sv.disabled = false; say('error', 'Could not save the query: ' + e.message); }
+      });
+      tools.append(sv);
+    }
     const rm = el('button', 'Remove', 'btn-small');
     rm.type = 'button';
     rm.addEventListener('click', () => remove(run));
@@ -84,6 +99,12 @@
     const parts = [run.mode.toUpperCase(), run.patients.toLocaleString() + ' patients', run.population, 'data as of ' + run.asOf, when];
     if (run.tag) parts.push(run.tag);
     a.append(el('p', parts.join(' · '), 'an-muted'));
+    if (run.sql) {   // the query that gave this output
+      const q = el('details', undefined, 'run-query');
+      q.open = true;
+      q.append(el('summary', 'Query', 'an-muted'), el('pre', run.sql));
+      a.append(q);
+    }
     run.chartEl = chart(run);
     if (run.chartEl) a.append(run.chartEl);
     run.tableEl = table(run);
@@ -125,7 +146,7 @@
   function addRun(result, meta) {
     meta = meta || {};
     const run = {
-      n: ++seq, title: result.title, ranAt: meta.ranAt || new Date().toISOString(), tag: meta.tag, mode: result.mode,
+      n: ++seq, title: result.title, ranAt: meta.ranAt || new Date().toISOString(), tag: meta.tag, mode: result.mode, sql: typeof result.sql === 'string' ? result.sql.slice(0, 8000) : '',
       patients: result.scope.patients, population: result.scope.batches.join(', '), asOf: result.scope.asOf,
       columns: result.columns, rows: result.rows, truncated: !!result.truncated,
       hide: { charts: hidden.charts, tables: hidden.tables }   // a new run follows the 'all' switches
@@ -145,7 +166,7 @@
 
   function download() {
     const data = { format: FORMAT, version: 1, exported_at: new Date().toISOString(), run_count: runs.length,
-      runs: runs.map(r => ({ n: r.n, title: r.title, ran_at: r.ranAt, mode: r.mode, patients: r.patients, population: r.population, as_of: r.asOf, columns: r.columns, rows: r.rows, truncated: r.truncated })) };
+      runs: runs.map(r => ({ n: r.n, title: r.title, ran_at: r.ranAt, mode: r.mode, sql: r.sql, patients: r.patients, population: r.population, as_of: r.asOf, columns: r.columns, rows: r.rows, truncated: r.truncated })) };
     const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
     const a = el('a');
     a.href = url; a.download = 'cio-lite-output-' + new Date().toISOString().slice(0, 10) + '.json';
@@ -160,7 +181,7 @@
     const columns = r.columns.map(c => str(c, 200));
     const rows = r.rows.filter(x => x && typeof x === 'object' && !Array.isArray(x)).slice(0, 10000);
     const patients = Number(r.patients), when = new Date(r.ran_at);
-    return { result: { title: str(r.title || 'Run', 200), mode: ['v1', 'v2', 'v4'].includes(r.mode) ? r.mode : 'v2', columns, rows, truncated: !!r.truncated,
+    return { result: { title: str(r.title || 'Run', 200), mode: ['v1', 'v2', 'v4'].includes(r.mode) ? r.mode : 'v2', sql: typeof r.sql === 'string' ? r.sql.slice(0, 8000) : '', columns, rows, truncated: !!r.truncated,
       scope: { patients: Number.isFinite(patients) ? patients : 0, batches: [str(r.population, 300)], asOf: str(r.as_of, 40) } },
       meta: { ranAt: isNaN(when) ? new Date().toISOString() : when.toISOString(), tag: 'uploaded', append: true } };
   }

@@ -177,7 +177,7 @@
       </div>
       <p id="cqExplain" class="an-muted"></p>
       <label class="stack">Query (SQL, you can edit it)<textarea id="cqSql" rows="7" spellcheck="false"></textarea></label>
-      <div class="btn-row"><button type="button" id="cqRun">Run query</button></div>
+      <div class="btn-row"><button type="button" id="cqRun">Run query</button><button type="button" id="cqSave" title="Keep this query in Saved queries">Save query</button></div>
       <div id="cqStatus" class="status-output" role="status"></div>
       <p class="an-muted">Each run is added to the Output section below.</p>
     </details>
@@ -194,6 +194,13 @@
         <button type="button" id="llmTest">Test connection</button>
       </div>
       <div id="llmStatus" class="status-output" role="status"></div>
+    </details>
+    <details class="card" id="savedPanel">
+      <summary>Saved queries <span id="savedCount" class="an-muted"></span></summary>
+      <p class="an-muted">Queries you saved with <strong>Save query</strong>, kept in the database for you only. <strong>Load</strong> puts one back in the query box above.</p>
+      <div id="savedEmpty" class="an-muted">No saved queries yet.</div>
+      <div id="savedList"></div>
+      <div id="savedStatus" class="status-output" role="status"></div>
     </details>
     <details class="card" id="outputSection" open>
       <summary>Output <span id="outCount" class="an-muted"></span></summary>
@@ -220,6 +227,7 @@
 <script src="/import-send.js"></script>
 <script src="/analytics.js"></script>
 <script src="/ai-settings.js"></script>
+<script src="/saved.js"></script>
 <script src="/output.js"></script>
 <script src="/custom.js"></script>
 </body>

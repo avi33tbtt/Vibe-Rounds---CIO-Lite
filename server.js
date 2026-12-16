@@ -10,6 +10,7 @@ const syntheticRoutes = require('./routes-synthetic');
 const llm = require('./llm');
 const readOnly = require('./readonly');
 const customRoutes = require('./routes-custom');
+const savedRoutes = require('./routes-saved');
 const importRoutes = require('./routes-import');
 const { passwordGate } = importRoutes;
 const { STARTUP_SQL } = require('./schema');
@@ -34,6 +35,7 @@ importRoutes.register(app, pool);
 syntheticRoutes.register(app);
 llm.register(app);
 customRoutes.register(app, () => readPool);
+savedRoutes.register(app, pool);
 
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -53,6 +55,7 @@ async function start() {
   catch (err) { console.error('Sign-in set-up failed (fix this and restart):', err.message || err.code); }
   try { await pool.query(STARTUP_SQL); console.log('Database schema ready.'); }
   catch (err) { console.error('Schema set-up failed:', err.message || err.code); }
+  try { await pool.query(savedRoutes.TABLE_SQL); } catch (err) { console.error('Saved-queries table set-up failed:', err.message || err.code); }
   // AI settings kept in the database (creates app_settings; must exist before the lock below)
   console.log('AI settings storage: ' + await llm.load(pool));
   // No usable DATABASE_READONLY_URL: create the SELECT-only role through this connection (must run before the lock below).

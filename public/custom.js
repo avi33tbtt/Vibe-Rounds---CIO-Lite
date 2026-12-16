@@ -125,6 +125,30 @@
     say('success', result.rows.length + (result.rows.length === 1 ? ' row' : ' rows') + (result.truncated ? ' (only the first ' + result.rows.length + ' are kept)' : '') + '. Added to Output below.');
   });
 
+  // Keep the query now in the editor (checked by the server against the chosen method)
+  async function saveCurrent() {
+    const btn = $('cqSave'), text = $('cqSql').value.trim();
+    if (!text) { say('error', 'There is no query to save: draft or write one first.'); return; }
+    btn.disabled = true;
+    try {
+      const d = await CioSaved.save({ title, mode: mode(), sql: text });
+      say('success', d.already ? 'That query was already in Saved queries.' : 'Saved the query "' + title + '" to Saved queries.');
+    } catch (e) { say('error', 'Could not save the query: ' + e.message); }
+    btn.disabled = false;
+  }
+
+  // Used by Saved queries: put a saved query in the editor, with its method
+  window.CioQuery = { load(q) {
+    title = q.title;
+    $('cqMode').value = q.mode;
+    $('cqSql').value = q.sql;
+    $('cqExplain').textContent = 'Saved query: ' + q.title + '. Review it, then press Run query.';
+    $('cqPanel').open = true;
+    $('cqSql').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    say('info', 'Loaded the saved query in ' + q.mode.toUpperCase() + '. Review it, then press Run query.');
+  } };
+
+  $('cqSave').addEventListener('click', saveCurrent);
   $('cqDraft').addEventListener('click', send);
   $('cqNew').addEventListener('click', newChat);
   $('cqQuestion').addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); send(); } });
