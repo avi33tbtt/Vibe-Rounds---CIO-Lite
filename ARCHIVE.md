@@ -32,3 +32,4 @@ Tasks move here from [TRACKER.md](TRACKER.md) when finished.
 | 2026-12-16 | A01b | Analytics tab with synthetic data form (`public/analytics.js`): download, or import as a batch | commit `A01b`; browser-tested on PostgreSQL 16; imports in 5000-entry chunks |
 | 2026-12-16 | A04 | AI settings: `llm.js` routes, `public/ai-settings.js` | commit `A04`; key kept in memory, not in the database; saving and testing are administrator only |
 | 2026-12-16 | A05a | `sql-guard.js`, `readonly.js`, `db-readonly.sql` | commit `A05a`; tested on PostgreSQL 16; no fallback to the read/write connection; fixed two guard bypasses found in the source |
+| 2026-12-16 | A05b | `routes-custom.js`, `custom-views.js`: batch list, draft and run, V1 / V2 / V4 | commit `A05b`; tested on PostgreSQL 16 with a stand-in AI reply; scope is one batch or all batches |

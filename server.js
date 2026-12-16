@@ -9,6 +9,7 @@ const dbRoutes = require('./routes-db');
 const syntheticRoutes = require('./routes-synthetic');
 const llm = require('./llm');
 const readOnly = require('./readonly');
+const customRoutes = require('./routes-custom');
 const importRoutes = require('./routes-import');
 const { passwordGate } = importRoutes;
 const { STARTUP_SQL } = require('./schema');
@@ -32,6 +33,7 @@ dbRoutes.register(app, pool);
 importRoutes.register(app, pool);
 syntheticRoutes.register(app);
 llm.register(app);
+customRoutes.register(app, readPool);
 
 app.use(express.static(path.join(__dirname, 'public')));
 

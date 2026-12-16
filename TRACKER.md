@@ -39,7 +39,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Analytics tab
-- [ ] A05b (S) Plain English: draft and run routes, population / batch list, V1 / V2 / V4 mode
 - [ ] A05c (S) Plain English: UI, results table and chart
 - [ ] A05d (M) Output section: replicate `#outputSection` of the source app (`index.html`): each run's tables and charts kept on the page, with download and upload; split into S chunks before starting
 
