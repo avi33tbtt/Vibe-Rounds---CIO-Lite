@@ -15,7 +15,7 @@ S = one short session. Anything M or larger is already split into S chunks (`a`,
 ## Tasks
 
 ### Setup
-- [ ] T01 (S) `package.json`, `.gitignore`, `.env.example`, README stub
+All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Server base (M, split)
 - [ ] T02a (S) `db.js` and `http.js`: pool, SSL, security headers, body limits, listen host
