@@ -69,7 +69,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 Read that section first; open the blueprint only for the part a task names. Every task ends with `node --check`, the module's `--selftest`, and for routes a run on PostgreSQL with synthetic data.
 
 **First path, end to end**
-- [ ] T02b (S) First two definitions (patient count, gender distribution) and `routes-templates.js`: list, get, preview
 - [ ] T02c (S) Move the run step of `routes-custom.js` into a shared function that takes `values` (drill-down too); `POST /api/templates/run`; custom runs behave as before
 - [ ] T02d (S) UI: "Analytics templates" section before Ask in plain English: list, gender and age controls built from the schema, English and SQL preview with values, Run
 - [ ] T02e (S) Output for template runs: show the question and values, drill-down and CSV work, no Save query; output JSON download and upload keep the specification

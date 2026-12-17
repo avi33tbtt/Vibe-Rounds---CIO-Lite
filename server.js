@@ -16,6 +16,7 @@ const populationRoutes = require('./routes-population');
 const explorerRoutes = require('./routes-explorer');
 const cohortRoutes = require('./routes-cohorts');
 const cohortStore = require('./cohort-store');
+const templateRoutes = require('./routes-templates');
 const enrichmentRoutes = require('./routes-enrichment');
 const rangeRoutes = require('./routes-ranges');
 const importRoutes = require('./routes-import');
@@ -49,6 +50,7 @@ rangeRoutes.register(app, pool, () => readPool);
 savedRoutes.register(app, pool);
 cohortRoutes.register(app, () => readPool, pool);
 chatRoutes.register(app, pool);
+templateRoutes.register(app);
 
 app.use(express.static(path.join(__dirname, 'public')));
 
