@@ -96,7 +96,6 @@ Read that section first; open [the blueprint](docs/VISUALIZATION_TEMPLATES_BLUEP
 **Test data** (see PLAN.md "Synthetic data for testing the charts")
 
 **Core clinical charts**
-- [ ] V13 (S) F part 1: patient timelines and trajectories, nos. 70-77 (patient picker, download confirmation; no. 70 moved here from V12)
 - [ ] V14 (S) F part 2: patient views, nos. 78-85
 
 **Comparison and time**

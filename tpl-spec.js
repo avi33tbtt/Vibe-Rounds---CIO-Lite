@@ -2,7 +2,7 @@
 // Analytics templates: the specification (blueprint §5), version 1.0. One specification is the source of both the English
 // question and the SQL. It is checked against its template definition, unknown keys are refused, and it is put into one
 // canonical form (fixed key order, defaults filled in) so that the same choices always give the same spec_hash.
-// It never holds patient identifiers: there is no field for them.
+// It holds a patient identifier only for a parameter of type patient (patient-level charts); such runs are never saved.
 //
 // definition = { id, version, title, population?: ['all', 'diagnosis'], params: { key: rule } }
 // rule = { type, required?, default?, ... }
@@ -11,6 +11,7 @@
 //   choice             { options: [..], multi?, max? }     multi keeps the given order (group by, statistics)
 //   value              { multi?, max? }                    text taken from the data (gender, unit, encounter class)
 //   concept            { domain, multi?, max? }
+//   patient            {}                                  one patient id
 //   period             {}                                  relative to the as-of date, or from / to dates
 //
 // Self-test: node tpl-spec.js --selftest
@@ -105,6 +106,7 @@ function validate(input, definition) {
     }
     if (rule.type === 'boolean') { if (typeof v !== 'boolean') fail(path, 'Must be true or false.'); return v === true; }
     if (rule.type === 'period') return period(v, path);
+    if (rule.type === 'patient') return text(v, path);   // one patient id, for patient-level charts; bound, never put in SQL
     if (rule.type === 'concept') return rule.multi ? conceptList(v, rule.domain, rule.max || MAX_LIST, path) : concept(v, rule.domain, path);
     const each = rule.type === 'choice' ? (x, p) => oneOf(x, rule.options, p) : (x, p) => text(x, p);
     if (rule.type !== 'choice' && rule.type !== 'value') throw new Error('Unknown parameter type in a definition: ' + rule.type);

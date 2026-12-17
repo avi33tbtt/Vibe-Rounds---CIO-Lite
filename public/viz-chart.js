@@ -118,6 +118,14 @@
       Object.assign(layout, { showlegend: false, height: Math.max(260, 26 * names.length + 160), xaxis: { type: 'date', gridcolor: '#e1e6e9' },
         yaxis: { type: 'category', autorange: 'reversed', automargin: true } });
       layout.margin.b = 92;
+    } else if (spec.type === 'events') {
+      // one dot for each event, on the line of its lane, placed by date
+      const p = spec.points, lanes = distinct(p.map(i => i.lane)), names = unique(lanes);
+      data = [{ type: 'scatter', mode: 'markers', x: p.map(i => i.date), y: p.map(i => names[lanes.indexOf(i.lane)]), marker: { size: 9, color: ACCENT, opacity: 0.7 },
+        customdata: p.map(i => safe(i.name)), hovertemplate: '%{x|%Y-%m-%d}: %{customdata}<extra></extra>' }];
+      Object.assign(layout, { showlegend: false, height: Math.max(260, 26 * names.length + 160), xaxis: { type: 'date', gridcolor: '#e1e6e9' },
+        yaxis: { type: 'category', categoryorder: 'array', categoryarray: names, autorange: 'reversed', automargin: true, gridcolor: '#e1e6e9' } });
+      layout.margin.b = 92;
     } else if (spec.type === 'sankey') {
       // bands from the names on the left to the names on the right; a band is as wide as its value
       const left = spec.left, right = spec.right;
@@ -305,6 +313,14 @@
       if (!all.length) return null;
       return { type, note: all.length > MAX_CATEGORIES ? 'The chart shows the first ' + MAX_CATEGORIES + ' of ' + all.length + ' rows; the table has all of them.' : undefined, points: all.slice(0, MAX_CATEGORIES), valueTitle };
     }
+    if (type === 'events') {
+      // labels: [lane, name]; values: [date]
+      const day = v => { const t = Date.parse(text(v)); return Number.isNaN(t) ? null : new Date(t).toISOString().slice(0, 10); };
+      const all = rows.map(r => ({ lane: text(r[labels[0]]), name: text(r[labels[1]]), date: day(r[values[0]]) })).filter(p => p.date);
+      const lanes = distinct(all.map(p => p.lane)), keep = new Set(lanes.slice(0, MAX_CATEGORIES));
+      if (!all.length) return null;
+      return { type, note: lanes.length > MAX_CATEGORIES ? 'The chart shows the first ' + MAX_CATEGORIES + ' of ' + lanes.length + ' lines; the table has all of them.' : undefined, points: all.filter(p => keep.has(p.lane)), valueTitle };
+    }
     if (type === 'scatter') {
       const points = rows.map(r => ({ x: number(r[values[0]]), y: number(r[values[1]]) })).filter(p => p.x !== null && p.y !== null);
       return { type, points, xTitle: values[0].replace(/_/g, ' '), yTitle: values[1].replace(/_/g, ' ') };
@@ -317,7 +333,8 @@
     return { ...base, labels: rows.map(name), series: values.map(c => ({ name: c, values: rows.map(r => number(r[c])) })) };
   }
 
-  const api = { build, fromRows, withBrand, page, fileName, safe, CONFIG, BRAND };
+  const CHART_TYPES = ['bar', 'line', 'pie', 'donut', 'kpi', 'kpibar', 'pyramid', 'histogram', 'box', 'treemap', 'heatmap', 'range', 'area', 'scatter', 'bullet', 'multiples', 'network', 'timeline', 'sankey', 'events'];
+  const api = { CHART_TYPES, build, fromRows, withBrand, page, fileName, safe, CONFIG, BRAND };
 
   if (typeof document !== 'undefined') {
     let loading = null;
@@ -440,6 +457,9 @@
     }
     assert.strictEqual(make({ type: 'network', labels: ['a', 'b'], values: ['n'] }, [{ a: 'x', b: 'x', n: 1 }]), null);
     assert.ok(/first 40/.test(make({ type: 'network', labels: ['a', 'b'], values: ['n'] }, Array.from({ length: 41 }, (_, i) => ({ a: 'a' + i, b: 'b' + i, n: 1 }))).note));
+    const ev = make({ type: 'events', labels: ['l', 'n'], values: ['d'] }, [{ l: evil, n: evil, d: '2020-01-02' }, { l: 'x', n: 'y', d: null }]);
+    assert.strictEqual(ev.points.length, 1);
+    assert.ok(build(ev).layout.annotations.some(a => a.text === BRAND) && !JSON.stringify(build(ev)).includes('<a '));
     console.log('viz-chart self-test passed');
   }
 })(typeof window !== 'undefined' ? window : globalThis);

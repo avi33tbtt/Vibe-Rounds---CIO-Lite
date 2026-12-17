@@ -39,6 +39,7 @@ function population(p) {
 
 function words(value, rule) {
   if (value === undefined) return '';
+  if (rule.type === 'patient') return String(value);   // an id is shown as it is
   if (Array.isArray(value)) return join(value.map(v => words(v, rule)));
   if (value !== null && typeof value === 'object') return value.kind ? period(value) : conceptName(value);
   if (typeof value === 'boolean') return value ? 'yes' : 'no';

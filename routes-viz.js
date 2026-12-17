@@ -12,7 +12,7 @@ const options = require('./tpl-options');
 const cohorts = require('./cohort-store');
 const { load: loadRanges } = require('./routes-ranges');
 
-const CATALOG = [...require('./viz-catalog-people'), ...require('./viz-catalog-diagnoses'), ...require('./viz-catalog-tests'), ...require('./viz-catalog-medications'), ...require('./viz-catalog-care')];
+const CATALOG = [...require('./viz-catalog-people'), ...require('./viz-catalog-diagnoses'), ...require('./viz-catalog-tests'), ...require('./viz-catalog-medications'), ...require('./viz-catalog-care'), ...require('./viz-catalog-patient')];
 const analytics = new Map(T.DEFINITIONS.map(d => [d.id, d]));
 const byId = new Map(CATALOG.map(v => [v.id, V.resolve(v, analytics)]));
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
@@ -38,7 +38,7 @@ function preview(input, cohort, ranges) {
 async function run(getPool, body, cohort, ranges) {
   const b = body || {}, r = find(b.spec && b.spec.template_id);
   const out = await T.run(getPool, { ...b, spec: V.inner(b.spec, r) }, cohort, ranges, r.base);
-  return { ...out, title: r.viz.title, spec: asViz(out.spec, r), figure_spec: V.figureSpec(r.viz) };
+  return { ...out, title: r.viz.title, spec: asViz(out.spec, r), figure_spec: V.figureSpec(r.viz), ...(r.base.params.patient ? { patient_level: true } : {}) };
 }
 
 async function catalog(getPool, batchId, cohort) {

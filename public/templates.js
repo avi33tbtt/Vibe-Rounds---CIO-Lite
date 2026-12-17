@@ -234,7 +234,45 @@ window.CioTemplatePanel = function (config) {
     return box;
   }
 
+  // one patient, found with the Patient data explorer's search (same population and active cohort)
+  function patientControl(key, rule, initial) {
+    const box = el('div', undefined, 'tp-picker'), chips = el('div', undefined, 'tp-chips'), input = el('input'), hint = el('p', undefined, 'an-muted'), results = el('div', undefined, 'tp-results');
+    let chosen = initial, seq = 0, wait = null;
+    input.type = 'search'; input.dataset.search = '1'; input.placeholder = 'Search by patient id or name…';
+    input.setAttribute('aria-label', 'Search ' + labelOf(key, rule));
+    box.append(el('strong', labelOf(key, rule)), chips, input, hint, results);
+    const draw = () => {
+      chips.replaceChildren();
+      if (!chosen) return;
+      const b = el('button', chosen + ' ✕', 'tp-chip');
+      b.type = 'button'; b.setAttribute('aria-label', 'Remove patient ' + chosen);
+      b.addEventListener('click', () => { chosen = undefined; draw(); later(); });
+      chips.append(b);
+    };
+    async function search() {
+      const mine = ++seq;
+      hint.textContent = 'Searching…';
+      try {
+        const d = await api('/api/explorer/patients?limit=10&population=' + encodeURIComponent($('cqBatch').value || '') + '&q=' + encodeURIComponent(input.value.trim()));
+        if (mine !== seq) return;
+        hint.textContent = d.patients.length ? (d.total > d.patients.length ? 'First ' + d.patients.length + ' of ' + d.total + '; type to narrow the list.' : '') : 'No patient matches.';
+        results.replaceChildren(...d.patients.map(p => {
+          const b = el('button', [p.id, p.name, p.gender, p.age === null ? '' : 'age ' + p.age].filter(Boolean).join(' · '), 'tp-result');
+          b.type = 'button';
+          b.addEventListener('click', () => { chosen = p.id; draw(); later(); });
+          return b;
+        }));
+      } catch (e) { if (mine === seq) { results.replaceChildren(); hint.textContent = 'Could not search: ' + e.message; } }
+    }
+    input.addEventListener('input', () => { clearTimeout(wait); wait = setTimeout(search, 250); });
+    input.addEventListener('focus', () => { if (!results.children.length) search(); });
+    draw();
+    getters[key] = () => chosen;
+    return box;
+  }
+
   function control(key, rule, initial) {
+    if (rule.type === 'patient') return patientControl(key, rule, initial);
     if (rule.type === 'value') return valueControl(key, rule, initial);
     if (rule.type === 'integer' || rule.type === 'number') return numberControl(key, rule, initial);
     if (rule.type === 'boolean') return booleanControl(key, rule, initial);

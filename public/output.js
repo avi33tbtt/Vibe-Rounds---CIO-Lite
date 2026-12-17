@@ -69,7 +69,7 @@
 
   // A visualization run says how it is to be drawn. Also read from uploaded files, so every field is checked.
   function figureOf(f) {
-    if (!f || typeof f !== 'object' || !['bar', 'line', 'pie', 'donut', 'kpi', 'histogram', 'box', 'treemap', 'heatmap'].includes(f.type)) return null;
+    if (!f || typeof f !== 'object' || !CioChart.CHART_TYPES.includes(f.type)) return null;
     const names = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string').slice(0, 20) : []);
     return { type: f.type, labels: names(f.labels), values: names(f.values), horizontal: !!f.horizontal, stacked: !!f.stacked,
       group: typeof f.group === 'string' ? f.group.slice(0, 200) : undefined, valueTitle: str(f.valueTitle, 200) };
@@ -101,7 +101,7 @@
     const get = el('button', 'Download HTML', 'btn-small');
     get.type = 'button';
     get.addEventListener('click', async () => {
-      if (run.columns.some(c => IDENTIFIES.test(c)) && !confirm('This chart may identify patients. The downloaded file leaves the app’s sign-in protection. Download it?')) return;
+      if ((run.patientLevel || run.columns.some(c => IDENTIFIES.test(c))) && !confirm('This chart may identify patients. The downloaded file leaves the app’s sign-in protection. Download it?')) return;
       get.disabled = true;
       try { await CioChart.download(spec(), contextOf(run, own ? '' : pick.value, cut, own && own.note)); }
       catch (e) { say('error', 'Could not download the chart: ' + e.message); }
@@ -218,6 +218,7 @@
     if (run.enrich) parts.push(run.enrich);
     if (run.tag) parts.push(run.tag);
     a.append(el('p', parts.join(' · '), 'an-muted'));
+    if (run.patientLevel) a.append(el('p', 'Patient-level: shown here only. Not kept in saved sessions or output files, and not sent to the AI.', 'an-muted'));
     if (run.template) a.append(el('p', run.template.english));   // the question a template run answers
     if (run.sql) {   // the query that gave this output
       const q = el('details', undefined, 'run-query');
@@ -293,6 +294,7 @@
       enrich: enrichText(result.scope.enrich),
       template: templateOf(result),
       figure: figureOf(result.figure_spec),
+      patientLevel: !!result.patient_level,   // one person's record: on screen only
       warnings: warningsOf([...new Set([...(result.limitations || []), ...(result.warnings || [])])])
     };
     run.el = card(run);
@@ -308,13 +310,15 @@
   const say = (kind, text) => { $('outStatus').className = 'status-output ' + kind; $('outStatus').textContent = text; };
   const str = (v, max) => String(v == null ? '' : v).slice(0, max);
 
-  // The runs as saved in a file or a session: newest first, with no case IDs
-  const serialize = () => runs.map(r => ({ n: r.n, title: r.title, ran_at: r.ranAt, mode: r.mode, sql: r.sql, patients: r.patients, population: r.population, as_of: r.asOf, enrich: r.enrich || undefined, ...(r.template || {}), warnings: r.warnings.length ? r.warnings : undefined, figure_spec: r.figure || undefined, columns: r.columns, rows: r.rows, truncated: r.truncated }));
+  // The runs as saved in a file or a session, or sent to the AI: newest first, with no case IDs and no patient-level runs
+  const serialize = () => runs.filter(r => !r.patientLevel).map(r => ({ n: r.n, title: r.title, ran_at: r.ranAt, mode: r.mode, sql: r.sql, patients: r.patients, population: r.population, as_of: r.asOf, enrich: r.enrich || undefined, ...(r.template || {}), warnings: r.warnings.length ? r.warnings : undefined, figure_spec: r.figure || undefined, columns: r.columns, rows: r.rows, truncated: r.truncated }));
 
   function download() {
-    const data = { format: FORMAT, version: 1, exported_at: new Date().toISOString(), run_count: runs.length, runs: serialize() };
+    const data = { format: FORMAT, version: 1, exported_at: new Date().toISOString(), runs: serialize() };
+    data.run_count = data.runs.length;
     saveFile('cio-lite-output-' + new Date().toISOString().slice(0, 10) + '.json', 'application/json', JSON.stringify(data));
-    say('success', 'Downloaded ' + runs.length + ' run' + (runs.length === 1 ? '' : 's') + '.');
+    const left = runs.length - data.run_count;
+    say('success', 'Downloaded ' + data.run_count + ' run' + (data.run_count === 1 ? '' : 's') + (left ? '. Patient-level runs are not included (' + left + ').' : '.'));
   }
 
   // A file is checked before anything is drawn; a run that does not fit the shape is skipped
