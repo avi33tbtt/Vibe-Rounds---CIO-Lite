@@ -77,7 +77,7 @@ Read that section first; open the blueprint only for the part a task names. Ever
 **Rest of the catalog**
 
 **Finish**
-- [ ] T07b (S) README section, limitations, check the Definition of done (blueprint §14)
+All done, see [ARCHIVE.md](ARCHIVE.md).
 
 **After the templates**
 - [ ] A05e (S) Output section: Save / Open saved session (needs a sessions table and routes)

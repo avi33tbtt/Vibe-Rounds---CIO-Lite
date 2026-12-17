@@ -22,7 +22,37 @@ On the **Analytics** tab: save a provider, key and model under **AI settings** (
 
 ## Analytics templates
 
-On the **Analytics** tab, open **Analytics templates**, pick a ready-made question (patient count, patients by gender), set gender and age, check the question and SQL, and press **Run template**. The result is added to **Output** with its question and values; **Drill down** and **Download CSV** work as for other runs, and the output JSON keeps the template specification. No AI model is used.
+On the **Analytics** tab, open **Analytics templates** to ask a ready-made question without writing SQL or using an AI model. There are 26 templates in the library, grouped by category:
+
+| Category | Templates |
+|---|---|
+| Population, demographics | patient count, patients by gender, age distribution, patients by age band and gender |
+| Diagnoses, comparison | most common diagnoses, patients with a diagnosis, patients with two diagnoses, diagnoses found together, group A vs group B |
+| Tests | most common tests, distribution of a result, mean and median, trend over time, tests per patient, high / low / abnormal results (uses the **Reference ranges** tab) |
+| Medications, procedures, immunizations | most common of each |
+| Encounters, allergies | encounters by type, time since last encounter, allergies by substance and severity |
+| Insurance and claims | payer distribution, claims by type, claim amounts |
+| Data quality | missing values by field, date coverage and record counts |
+
+**How to use it.** Search or pick a category, choose a template and read its purpose and limitations. Set its values: the lists (genders, tests, units, payers, diagnoses and so on) come from the loaded data, with patient counts. Templates the chosen population cannot run show as *partial* or *not available*, with the reason. The English question and the SQL update together; press **Run template**. The result is added to **Output** with its question and values; **Download CSV** works as for other runs, and **Drill down** works where the template supports it (otherwise the reason is shown). The output JSON keeps the template specification.
+
+**Your own templates.** Save the current values as a template of your own (kept in the database, yours only, up to 200). You can open, rename, duplicate and delete them. When you open one, a warning names anything it uses that the current data does not have. Template runs have no **Save query**: a template's values are bound separately, so it is saved as a template instead.
+
+**Safety.** The browser sends a specification, never SQL. The server checks it, writes the SQL with values bound as `$1`, `$2` and so on, checks it with the same guard as other queries, and runs it on the read-only connection. Groups under 5 patients get a small-number warning (they are not hidden).
+
+**Limitations.**
+- Prototype only, not for clinical use. A count is not a diagnosis, and an absent record does not mean the event did not happen.
+- Each template lists its own limitations before you run it. Common ones: diagnoses, medications and procedures match the chosen code and code system only, at any time, with no related codes; two diagnoses are counted together even if recorded years apart; a patient with several values is counted under each, so shares can add to more than 100.
+- Age and "time since" are counted from the latest clinical date in the data, not from today. That date ignores immunization and claim dates.
+- Patients are counted once. Records imported into more than one batch are counted once only where they carry a record id; without one, results with the same value and unit and no date count as one.
+- Test results are never unit-converted or mixed: one test and one unit at a time. Results with no number are left out of value templates. The range on a result is not unit-converted.
+- High / low / abnormal uses, in order, the Reference ranges tab, the range on the result, its own flag, the demo default and the dictionary limit. Demo defaults and dictionary limits are not clinician reviewed.
+- Claim amounts are never added across currencies. Cancelled, draft and entered-in-error claims are left out. Coverage records are not limited to the current one.
+- Group A vs B compares two diagnoses inside the current population. Saved cohorts are not compared, because one cohort is always active and limits every read. Groups are not matched or adjusted.
+- Results are cut at 1000 rows and drill-down IDs at 500.
+- Not included: a block builder, sharing or exporting templates, AI-written templates, and new charts beyond the Output bar chart.
+
+Developers: each `tpl-*.js` and routes module has `node <file> --selftest`; `test-templates-hard.js` runs every template on hand-made hard data (set `TEST_DATABASE_URL` to an empty PostgreSQL database).
 
 ## Cohorts
 
