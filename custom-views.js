@@ -44,13 +44,16 @@ async function buildScope(db, batchId, enrichOpt, cohort) {
     };
     const pParts = suffixes.map(s => `SELECT patient_id, gender, birth_date, json_content AS pj FROM ${tbl('patient', s)}`);
     const inP = 'patient_id IN (SELECT patient_id FROM p)';
+    // These three tables store no code system: read it from the record's first coding, only when that coding supplied the stored code
+    // (a medication code can also come from a referenced Medication resource, whose system is not kept: NULL then).
+    const systemOf = (concept, col) => `CASE WHEN btrim(json_content->'${concept}'->'coding'->0->>'code') = btrim(${col}) THEN json_content->'${concept}'->'coding'->0->>'system' END AS code_system`;
     const plain = {
       dx: `SELECT patient_id, code, code_system, onset_date::date AS onset_date, json_content AS j FROM (${un('diagnosis', 'patient_id, code, code_system, onset_date, json_content', `NULL::text AS patient_id, NULL::text AS code, NULL::text AS code_system, NULL::date AS onset_date, NULL::jsonb AS json_content`)}) u WHERE ${inP}`,
       ob: `SELECT patient_id, code, code_system, value, unit, effective_date, json_content AS j FROM (${un('observation', 'patient_id, code, code_system, value, unit, effective_date, json_content', `NULL::text AS patient_id, NULL::text AS code, NULL::text AS code_system, NULL::numeric AS value, NULL::text AS unit, NULL::timestamp AS effective_date, NULL::jsonb AS json_content`)}) u WHERE ${inP}`,
-      rx: `SELECT patient_id, medication_code AS code, prescribed_date, json_content AS j FROM (${un('medication', 'patient_id, medication_code, prescribed_date, json_content', `NULL::text AS patient_id, NULL::text AS medication_code, NULL::timestamp AS prescribed_date, NULL::jsonb AS json_content`)}) u WHERE ${inP}`,
-      pr: `SELECT patient_id, code, performed_date, json_content AS j FROM (${un('procedure', 'patient_id, code, performed_date, json_content', `NULL::text AS patient_id, NULL::text AS code, NULL::timestamp AS performed_date, NULL::jsonb AS json_content`)}) u WHERE ${inP}`,
+      rx: `SELECT patient_id, medication_code AS code, ${systemOf('medicationCodeableConcept', 'medication_code')}, prescribed_date, json_content AS j FROM (${un('medication', 'patient_id, medication_code, prescribed_date, json_content', `NULL::text AS patient_id, NULL::text AS medication_code, NULL::timestamp AS prescribed_date, NULL::jsonb AS json_content`)}) u WHERE ${inP}`,
+      pr: `SELECT patient_id, code, ${systemOf('code', 'code')}, performed_date, json_content AS j FROM (${un('procedure', 'patient_id, code, performed_date, json_content', `NULL::text AS patient_id, NULL::text AS code, NULL::timestamp AS performed_date, NULL::jsonb AS json_content`)}) u WHERE ${inP}`,
       al: `SELECT patient_id, substance, reaction, severity, json_content AS j FROM (${un('allergy', 'patient_id, substance, reaction, severity, json_content', `NULL::text AS patient_id, NULL::text AS substance, NULL::text AS reaction, NULL::text AS severity, NULL::jsonb AS json_content`)}) u WHERE ${inP}`,
-      im: `SELECT patient_id, vaccine_code AS code, occurrence_date, json_content AS j FROM (${un('immunization', 'patient_id, vaccine_code, occurrence_date, json_content', `NULL::text AS patient_id, NULL::text AS vaccine_code, NULL::timestamp AS occurrence_date, NULL::jsonb AS json_content`)}) u WHERE ${inP}`
+      im: `SELECT patient_id, vaccine_code AS code, ${systemOf('vaccineCode', 'vaccine_code')}, occurrence_date, json_content AS j FROM (${un('immunization', 'patient_id, vaccine_code, occurrence_date, json_content', `NULL::text AS patient_id, NULL::text AS vaccine_code, NULL::timestamp AS occurrence_date, NULL::jsonb AS json_content`)}) u WHERE ${inP}`
     };
     // Insurance (I3): coded by construction, so never enriched. A batch without the table gives an empty view.
     const cv = `SELECT patient_id, payer_type_code, payer_name, plan_name, status, period_start, period_end FROM (${un('coverage', 'patient_id, payer_type_code, payer_name, plan_name, status, period_start, period_end', `NULL::text AS patient_id, NULL::text AS payer_type_code, NULL::text AS payer_name, NULL::text AS plan_name, NULL::text AS status, NULL::date AS period_start, NULL::date AS period_end`)}) u WHERE ${inP}`;
@@ -69,8 +72,8 @@ async function buildScope(db, batchId, enrichOpt, cohort) {
       const patched = `CASE WHEN ${take} THEN jsonb_set(x.j, '{code}', COALESCE(x.j->'code', '{}'::jsonb) || jsonb_build_object('coding', jsonb_build_array(jsonb_build_object('system', e.system, 'code', btrim(e.code), 'display', e.display)))) ELSE x.j END`;
       return `al AS (SELECT x.patient_id, x.substance, x.reaction, x.severity, ${patched} AS j, CASE WHEN ${take} THEN btrim(e.code) ELSE x.src END AS code, ${source} ${from})`;
     }
-    const system = d === 'dx' || d === 'ob' ? `CASE WHEN ${take} THEN e.system ELSE x.code_system END AS code_system, ` : '';
-    return `${d} AS (SELECT ${keep[d].map(c => 'x.' + c).join(', ')}, CASE WHEN ${take} THEN btrim(e.code) ELSE x.code END AS code, ${system}x.j, ${source} ${from})`;
+    const system = `CASE WHEN ${take} THEN e.system ELSE x.code_system END AS code_system`;
+    return `${d} AS (SELECT ${keep[d].map(c => 'x.' + c).join(', ')}, CASE WHEN ${take} THEN btrim(e.code) ELSE x.code END AS code, ${system}, x.j, ${source} ${from})`;
   };
   // Domain names come from a fixed list (normalizeEnrich), so they are safe inside the SQL text
   const enr = enrich.length ? `enr AS (SELECT domain, text_key, system, code, display FROM code_enrichment WHERE ${ENRICH_OK} AND domain IN (${enrich.map(d => `'${d}'`).join(', ')})),\n    ` : '';

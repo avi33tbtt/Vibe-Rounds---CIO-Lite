@@ -29,11 +29,11 @@ const VIEWS = [
   'p(patient_id, gender, birth_date, pj jsonb)            -- one row per patient in the scope',
   'dx(patient_id, code, code_system, onset_date, j jsonb) -- diagnoses (j = FHIR Condition)',
   'ob(patient_id, code, code_system, value numeric, unit, effective_date, j jsonb) -- observations / labs / vitals',
-  'rx(patient_id, code, prescribed_date, j jsonb)         -- medications (code = RxNorm)',
-  'pr(patient_id, code, performed_date, j jsonb)          -- procedures',
+  'rx(patient_id, code, code_system, prescribed_date, j jsonb) -- medications (code = RxNorm)',
+  'pr(patient_id, code, code_system, performed_date, j jsonb) -- procedures',
   'en(patient_id, cls, start_date, end_date, j jsonb)     -- encounters (cls = class text such as AMB, IMP, EMER)',
   'al(patient_id, substance, reaction, severity, j jsonb) -- allergies',
-  'im(patient_id, code, occurrence_date, j jsonb)         -- immunizations',
+  'im(patient_id, code, code_system, occurrence_date, j jsonb) -- immunizations',
   'ref(d date)                                            -- the as-of date (single row)'
 ];
 const INSURANCE_VIEWS = [

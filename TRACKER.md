@@ -68,9 +68,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 ### Analytics templates (XL, split; see PLAN.md "Analytics templates")
 Read that section first; open the blueprint only for the part a task names. Every task ends with `node --check`, the module's `--selftest`, and for routes a run on PostgreSQL with synthetic data.
 
-**Foundation**
-- [ ] T01c (S) `custom-views.js`: `code_system` on `rx`, `pr`, `im`, also under V3 / V5; add it to the view list in the AI prompt; check plain-English runs still work
-
 **First path, end to end**
 - [ ] T02a (S) `tpl-compile.js`: definition format, `$n` value binding, population filters (gender, age), mode choice; output passes `checkQuery`; self-test
 - [ ] T02b (S) First two definitions (patient count, gender distribution) and `routes-templates.js`: list, get, preview
