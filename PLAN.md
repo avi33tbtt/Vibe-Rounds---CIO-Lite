@@ -189,36 +189,40 @@ Ask for a number of steps; the AI model then explores the active cohort as data:
 `research.js` (prompts, checks), `routes-research.js` (`POST /api/ai/research/step`), `public/research.js`, `public/research-report.js`.
 
 ## Context suggestions (added 2026-12-17)
-Pick a diagnosis; the app suggests the **contextual elements** (FHIR Observations or Conditions with their code, for example a temperature reading or HbA1c) and the **contextual pathways** (ordered sets of analyses, for example 6-hourly temperature monitoring or a diabetes screening pathway) that belong to it. Clicking an element or a pathway runs the analytics on the loaded data and shows the result in Output. New code, not a copy. It is **added next to** Analytics templates and does not change them. No AI model is used for the suggestions.
+Pick a diagnosis; the AI model suggests the **contextual elements** (FHIR Observations, Conditions, MedicationRequests or Procedures, each with its standard code, for example body temperature or HbA1c) and the **contextual pathways** (ordered sets of analyses with their timing, for example 6-hourly temperature monitoring or a diabetes screening pathway) that belong to it. Clicking an element or a pathway runs the analytics on the loaded data and shows the result in Output. New code, not a copy. It is **added next to** Analytics templates and does not change them.
 
 ### Examples
-| Diagnosis | Elements (code system, code) | Pathways |
+| Diagnosis | Elements (FHIR resource, system, code) | Pathways (with timing) |
 |---|---|---|
-| Fever | Body temperature (LOINC 8310-5), fever condition (SNOMED 386661006) | 6-hourly temperature monitoring |
-| Pneumonia | Condition (SNOMED 233604007), respiratory rate, oxygen saturation, temperature | Pneumonia monitoring: vitals and antibiotic use |
-| Type 2 diabetes | Condition (SNOMED 44054006), HbA1c (LOINC 4548-4), random blood sugar, creatinine | Diabetes screening pathway; insulin monitoring; comprehensive diabetes care |
+| Fever | Observation, LOINC 8310-5 body temperature | 6-hourly temperature monitoring |
+| Pneumonia | Observation, LOINC respiratory rate, oxygen saturation, temperature; MedicationRequest, RxNorm antibiotics | Pneumonia monitoring: vitals every shift and antibiotic use after diagnosis |
+| Type 2 diabetes | Observation, LOINC 4548-4 HbA1c, random blood glucose; MedicationRequest, RxNorm insulin | Diabetes screening pathway; insulin monitoring; comprehensive diabetes care (HbA1c, kidney, eye and foot checks per year) |
 
-Codes above are examples to be checked against a terminology server, like `terminology.js` (demo codes, not clinician reviewed).
+These are examples of what the model should return, not a stored list. Codes are checked as described below.
 
 ### Design
 | Question | Decision |
 |---|---|
-| Where do suggestions come from? | A curated catalog in code (`context-catalog.js`): per diagnosis, the elements and pathways, each tied to built-in templates and settings. Not written by a model. The diagnosis list comes from the loaded data (existing diagnosis option list), with a flag for which have catalog entries; a diagnosis with no entry says so |
-| Element | One code and code system, with a unit and kind (test or condition). Clicking it runs a built-in template on the **patients with the chosen diagnosis**: test elements run value distribution, mean / median and abnormal results; condition elements run patients with the diagnosis |
-| Pathway | An ordered list of steps, each a built-in template plus settings (and a plain-English purpose). Clicking it runs the steps one after another through the existing template run; each step is added to Output as a run |
-| Availability | Each suggestion is checked against the data (patients with the code in the population, date coverage) and shown as ready, partial or not in this data, with the reason, as template status already is |
+| Who suggests? | The AI model, using the settings of AI settings (same provider, key and limits as the other AI features). Answers are interoperable: FHIR resource type, standard code systems (SNOMED CT, LOINC, RxNorm; CVX for vaccines), UCUM units, and a **temporal rule** (interval, period, or window before / after the diagnosis date) |
+| What does the model get? | Only the chosen diagnosis (system, code, name), the list of built-in templates (ids and settings), and the allowed systems. **No patient data, no counts, no records** |
+| What must it return? | JSON only: `elements` (resource, system, code, display, unit, why) and `pathways` (name, purpose, steps; each step = a built-in template id, settings, and a temporal rule). Nothing it returns is run as SQL |
+| Checking the reply | Server-side, before anything is shown: only allowed systems; code format per system (SNOMED numeric with its check digit, LOINC with its check digit, RxNorm numeric); only built-in template ids; settings validated by the real template preview; invented or unsupported entries dropped and counted; duplicates removed. Labelled **AI-suggested, codes not verified against a terminology server** |
+| Availability | Each valid suggestion is checked against the loaded data (patients with that code in the population, date coverage) and shown as ready, partial or not in this data, with the reason. A suggestion for a code the data does not hold stays visible, so the person can see what to collect |
+| Interoperability | Suggestions are matched on code system + code, never on display text. Same code under another system is a different option, as in the template pickers |
 | Population | The chosen diagnosis limits the patients (the "population by diagnosis" the compiler refuses today, `tpl-compile.js`), inside the active cohort. The specification records it |
-| Safety | Same as templates: the browser sends a specification, never SQL; read-only connection; bound values; small-group warning; drill-down where the template allows |
-| New templates needed | `reading-interval` (time between consecutive readings of one test per patient, share within a chosen interval such as 6 hours; V4) and `diagnosis-test-coverage` (share of patients with the diagnosis who have the test within a period; V4) |
+| Running | An element runs a built-in template on the patients with the diagnosis. A pathway runs its steps in order through the existing template run; each step is added to Output. The browser sends a specification, never SQL |
+| Safety | Read-only connection, bound values, small-group warning, drill-down where the template allows; the key never in a reply or the log |
+| Saving | Suggestions are kept in the page only (like research), not in the database |
+| New templates needed | `reading-interval` (time between consecutive readings of one test per patient; share within a chosen interval such as 6 hours; V4) and `diagnosis-test-coverage` (share of patients with the diagnosis who have the test within a period; V4) |
 
 ### Files and API
-`context-catalog.js` (entries and self-test), `routes-context.js`, `public/context.js`; changes in `tpl-compile.js` (population by diagnosis) and `tpl-english.js`.
+`context.js` (prompt, allowed systems, code checks, reply checks, self-test), `routes-context.js`, `public/context.js`; changes in `tpl-compile.js` (population by diagnosis) and `tpl-english.js`.
 
 | Method and path | Does |
 |---|---|
-| `GET /api/context/diagnoses?batchId=` | Diagnoses in the data (system, code, name, patients) with `has_suggestions` |
-| `GET /api/context/suggest?system=&code=&batchId=` | Elements and pathways for that diagnosis, each with status and reason |
-| `POST /api/context/run` | `{ system, code, kind: element or pathway, id, drilldown }`; runs the step or steps through the template run and returns the runs |
+| `GET /api/context/diagnoses?batchId=` | Diagnoses in the data (system, code, name, patients), to pick from |
+| `POST /api/ai/context/suggest` | `{ system, code, display, batchId }` to checked elements and pathways, each with status and reason, plus the number dropped |
+| `POST /api/context/run` | `{ suggestion, drilldown }`; runs the step or steps through the template run and returns the runs |
 
 ### Not in this round
-Editing the catalog in the browser, AI-written suggestions, SNOMED hierarchy (related or child codes), saving pathways, charts beyond the Output bar chart.
+Checking codes against a terminology server (SNOMED hierarchy, related or child codes), editing suggestions in the browser, saving pathways, charts beyond the Output bar chart.
