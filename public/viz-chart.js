@@ -10,6 +10,8 @@
 //          { type: 'network', nodes: [{ name, weight }], edges: [{ a, b, value }] }       a and b are positions in nodes
 //          { type: 'timeline', points: [{ name, start, end }] }                           dates as YYYY-MM-DD
 //          { type: 'sankey', left: [], right: [], links: [{ from, to, value }] }           from and to are positions in left and right
+//          { type: 'bipartite', left: [], right: [], links: [{ from, to, value }] }        two columns of dots joined by lines
+//          { type: 'upset', sets: [], combos: [{ members: [position in sets], value }] }   bars of combination sizes over a dot matrix
 //
 // Self-test: node public/viz-chart.js --selftest
 (function (root) {
@@ -180,6 +182,32 @@
         link: { source: spec.links.map(l => l.from), target: spec.links.map(l => left.length + l.to), value: spec.links.map(l => l.value), color: 'rgba(102,116,125,0.3)' } }];
       Object.assign(layout, { showlegend: false, height: Math.max(420, 28 * Math.max(left.length, right.length) + 160) });
       layout.margin.b = 92;
+    } else if (spec.type === 'bipartite') {
+      // two columns of dots, one line for each pair; a thicker line means a higher value, a bigger dot more in total
+      const left = spec.left, right = spec.right, rows = Math.max(left.length, right.length, 2), top = Math.max(1, ...spec.links.map(l => l.value));
+      const wl = left.map(() => 0), wr = right.map(() => 0);
+      spec.links.forEach(l => { wl[l.from] += l.value; wr[l.to] += l.value; });
+      const heavy = Math.max(1, ...wl, ...wr);
+      data = spec.links.map(l => ({ type: 'scatter', mode: 'lines', x: [0, 1], y: [l.from, l.to], hoverinfo: 'skip', showlegend: false, line: { width: 1 + 7 * l.value / top, color: 'rgba(37,125,224,0.45)' } }));
+      const column = (names, weight, x, side, color) => ({ type: 'scatter', mode: 'markers+text', x: names.map(() => x), y: names.map((_, i) => i), text: names.map(n => safe(short(n))),
+        textposition: side, showlegend: false, marker: { size: weight.map(w => 10 + 16 * w / heavy), color }, customdata: names.map((n, i) => [safe(n), weight[i]]), hovertemplate: '%{customdata[0]}: %{customdata[1]}<extra></extra>' });
+      data.push(column(left, wl, 0, 'middle left', COLORS[0]), column(right, wr, 1, 'middle right', COLORS[1]));
+      Object.assign(layout, { showlegend: false, height: Math.max(420, 30 * rows + 160), xaxis: { visible: false, range: [-1.3, 2.3] }, yaxis: { visible: false, range: [rows - 0.5, -0.5] } });
+      layout.margin.b = 92;
+    } else if (spec.type === 'upset') {
+      // bars for the size of each combination, above a matrix of dots: a filled dot joined by a line marks the members
+      const sets = spec.sets, combos = spec.combos, n = combos.length;
+      const at = [], rest = [];
+      combos.forEach((c, i) => sets.forEach((_, j) => (c.members.includes(j) ? at : rest).push({ i, j })));
+      data = [{ type: 'bar', x: combos.map((_, i) => i), y: combos.map(c => c.value), xaxis: 'x', yaxis: 'y', marker: { color: ACCENT }, text: combos.map(c => c.value), textposition: 'outside', cliponaxis: false,
+          customdata: combos.map(c => safe(c.members.map(j => sets[j]).join(' + '))), hovertemplate: '%{customdata}: %{y}<extra></extra>' },
+        { type: 'scatter', mode: 'markers', x: rest.map(d => d.i), y: rest.map(d => d.j), xaxis: 'x', yaxis: 'y2', hoverinfo: 'skip', showlegend: false, marker: { size: 9, color: '#d5dbdf' } }];
+      combos.forEach((c, i) => { if (c.members.length > 1) data.push({ type: 'scatter', mode: 'lines', x: [i, i], y: [Math.min(...c.members), Math.max(...c.members)], xaxis: 'x', yaxis: 'y2', hoverinfo: 'skip', showlegend: false, line: { width: 3, color: ACCENT } }); });
+      data.push({ type: 'scatter', mode: 'markers', x: at.map(d => d.i), y: at.map(d => d.j), xaxis: 'x', yaxis: 'y2', hoverinfo: 'skip', showlegend: false, marker: { size: 11, color: ACCENT } });
+      Object.assign(layout, { showlegend: false, height: Math.max(480, 24 * sets.length + 380), xaxis: { visible: false, range: [-0.6, n - 0.4] },
+        yaxis: { domain: [0.46, 1], title: { text: safe(spec.valueTitle || '') }, automargin: true, gridcolor: '#e1e6e9' },
+        yaxis2: { domain: [0, 0.38], tickmode: 'array', tickvals: sets.map((_, j) => j), ticktext: sets.map(t => safe(short(t))), range: [sets.length - 0.5, -0.5], showgrid: false, zeroline: false, automargin: true } });
+      layout.margin.b = 92;
     } else if (spec.type === 'pyramid') {
       // the first series grows to the left; the axis and the hover text show counts without the minus sign
       const names = unique(spec.labels), top = Math.max(1, ...series.flatMap(s => s.values.map(v => v || 0)));
@@ -278,7 +306,7 @@
 
   // A visualization template's figure specification (from the server) applied to the rows of a run.
   // labels: the column(s) naming a position; group: the column that splits it into series (bar) or rows (heatmap).
-  const MAX_SERIES = 8, MAX_CATEGORIES = 40, MAX_EDGES = 40, MAX_LINKS = 60;
+  const MAX_SERIES = 8, MAX_CATEGORIES = 40, MAX_EDGES = 40, MAX_LINKS = 60, MAX_COMBOS = 30;
   const text = v => (v === null || v === undefined || v === '' ? 'unknown' : String(v));
   const number = v => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
   // distinct values in the order first seen
@@ -344,19 +372,36 @@
         .filter(p => (type === 'range' ? p.low !== null && p.mid !== null && p.high !== null : p.value !== null));
       return points.length ? { type, points, valueTitle } : null;
     }
-    if (type === 'network' || type === 'sankey') {
+    if (type === 'network' || type === 'sankey' || type === 'bipartite') {
       // labels: [first, second]; values: [weight]. Pairs with no patients or with the same name on both sides are left out.
-      const all = rows.map(r => ({ a: text(r[labels[0]]), b: text(r[labels[1]]), value: number(r[values[0]]) })).filter(e => e.value !== null && e.value > 0 && (type === 'sankey' || e.a !== e.b));
-      const cap = type === 'network' ? MAX_EDGES : MAX_LINKS, kept = all.slice(0, cap);
+      const all = rows.map(r => ({ a: text(r[labels[0]]), b: text(r[labels[1]]), value: number(r[values[0]]) })).filter(e => e.value !== null && e.value > 0 && (type !== 'network' || e.a !== e.b));
+      const cap = type === 'sankey' ? MAX_LINKS : MAX_EDGES, kept = all.slice(0, cap);
       const note = all.length > cap ? 'The chart shows the first ' + cap + ' of ' + all.length + ' pairs; the table has all of them.' : undefined;
       if (!kept.length) return null;
-      if (type === 'sankey') {
+      if (type === 'sankey' || type === 'bipartite') {
         const left = distinct(kept.map(e => e.a)), right = distinct(kept.map(e => e.b));
         return { type, note, left, right, links: kept.map(e => ({ from: left.indexOf(e.a), to: right.indexOf(e.b), value: e.value })), valueTitle };
       }
       const names = distinct(kept.flatMap(e => [e.a, e.b])), weight = new Map(names.map(n => [n, 0]));
       kept.forEach(e => { weight.set(e.a, weight.get(e.a) + e.value); weight.set(e.b, weight.get(e.b) + e.value); });
       return { type, note, nodes: names.map(name => ({ name, weight: weight.get(name) })), edges: kept.map(e => ({ a: names.indexOf(e.a), b: names.indexOf(e.b), value: e.value })), valueTitle };
+    }
+    if (type === 'upset') {
+      // labels: [combination, member]; values: [patients in the combination]. One row for each member of a combination, in order of size.
+      const groups = new Map();
+      rows.forEach(r => {
+        const c = text(r[labels[0]]), m = text(r[labels[1]]), v = number(r[values[0]]);
+        if (v === null || v <= 0) return;
+        if (!groups.has(c)) groups.set(c, { members: [], value: v });
+        groups.get(c).members.push(m);
+      });
+      const all = [...groups.values()], kept = all.slice(0, MAX_COMBOS);
+      if (!kept.length) return null;
+      const total = new Map();
+      kept.forEach(c => c.members.forEach(m => total.set(m, (total.get(m) || 0) + c.value)));
+      const sets = [...total.keys()].sort((a, b) => total.get(b) - total.get(a) || (a < b ? -1 : 1)).slice(0, MAX_CATEGORIES);
+      const note = all.length > MAX_COMBOS ? 'The chart shows the first ' + MAX_COMBOS + ' of ' + all.length + ' combinations; the table has all of them.' : undefined;
+      return { type, note, sets, combos: kept.map(c => ({ members: distinct(c.members.map(m => sets.indexOf(m)).filter(j => j >= 0)), value: c.value })), valueTitle };
     }
     if (type === 'timeline') {
       // values: [first date, latest date]; a row with a missing or unreadable date is left out
@@ -385,7 +430,7 @@
     return { ...base, labels: rows.map(name), series: values.map(c => ({ name: c, values: rows.map(r => number(r[c])) })) };
   }
 
-  const CHART_TYPES = ['bar', 'line', 'pie', 'donut', 'kpi', 'kpibar', 'pyramid', 'histogram', 'box', 'treemap', 'heatmap', 'range', 'area', 'scatter', 'bullet', 'multiples', 'network', 'timeline', 'sankey', 'events', 'waterfall', 'radar', 'overlay', 'dot', 'venn', 'parallel'];
+  const CHART_TYPES = ['bar', 'line', 'pie', 'donut', 'kpi', 'kpibar', 'pyramid', 'histogram', 'box', 'treemap', 'heatmap', 'range', 'area', 'scatter', 'bullet', 'multiples', 'network', 'timeline', 'sankey', 'events', 'waterfall', 'radar', 'overlay', 'dot', 'venn', 'parallel', 'bipartite', 'upset'];
   const api = { CHART_TYPES, build, fromRows, withBrand, page, fileName, safe, CONFIG, BRAND };
 
   if (typeof document !== 'undefined') {
@@ -509,6 +554,19 @@
     }
     assert.strictEqual(make({ type: 'network', labels: ['a', 'b'], values: ['n'] }, [{ a: 'x', b: 'x', n: 1 }]), null);
     assert.ok(/first 40/.test(make({ type: 'network', labels: ['a', 'b'], values: ['n'] }, Array.from({ length: 41 }, (_, i) => ({ a: 'a' + i, b: 'b' + i, n: 1 }))).note));
+    // bipartite and upset (V19b)
+    const two = make({ type: 'bipartite', labels: ['a', 'b'], values: ['n'] }, pairs);
+    assert.deepStrictEqual([two.left, two.right, two.links.length], [['x', 'y'], ['y', 'z'], 3], 'a name on both sides stays two dots');
+    const sets = [{ c: '1', m: 'a', n: 5 }, { c: '1', m: 'b', n: 5 }, { c: '2', m: evil, n: 3 }, { c: '3', m: 'b', n: 0 }, { c: '4', m: 'b', n: 2 }, { c: '4', m: 'c', n: 2 }, { c: '4', m: 'a', n: 2 }];
+    const up = make({ type: 'upset', labels: ['c', 'm'], values: ['n'] }, sets);
+    assert.deepStrictEqual([up.combos.length, up.sets.length, up.combos[0].members.length, up.combos[2].members.length], [3, 4, 2, 3], 'empty combinations are left out');
+    assert.strictEqual(make({ type: 'upset', labels: ['c', 'm'], values: ['n'] }, [{ c: '1', m: 'a', n: 0 }]), null);
+    assert.ok(/first 30/.test(make({ type: 'upset', labels: ['c', 'm'], values: ['n'] }, Array.from({ length: 31 }, (_, i) => ({ c: 'c' + i, m: 'a', n: 1 }))).note));
+    for (const s of [two, up]) {
+      const f = build(s);
+      assert.strictEqual(f.layout.annotations.filter(a => a.text === BRAND).length, 1, s.type);
+      assert.ok(!JSON.stringify(f).includes('<a '), s.type);
+    }
     const ev = make({ type: 'events', labels: ['l', 'n'], values: ['d'] }, [{ l: evil, n: evil, d: '2020-01-02' }, { l: 'x', n: 'y', d: null }]);
     assert.strictEqual(ev.points.length, 1);
     assert.ok(build(ev).layout.annotations.some(a => a.text === BRAND) && !JSON.stringify(build(ev)).includes('<a '));

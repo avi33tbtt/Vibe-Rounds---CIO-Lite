@@ -4,11 +4,11 @@
 // every run goes through tpl-compile.js and the same read-only path as analytics templates.
 //
 // Self-test: node viz-compile.js --selftest
-const CHARTS = ['bar', 'line', 'pie', 'donut', 'kpi', 'histogram', 'box', 'treemap', 'heatmap', 'pyramid', 'kpibar', 'range', 'area', 'scatter', 'bullet', 'multiples', 'network', 'timeline', 'sankey', 'events', 'waterfall', 'radar', 'overlay', 'dot', 'venn', 'parallel'];
+const CHARTS = ['bar', 'line', 'pie', 'donut', 'kpi', 'histogram', 'box', 'treemap', 'heatmap', 'pyramid', 'kpibar', 'range', 'area', 'scatter', 'bullet', 'multiples', 'network', 'timeline', 'sankey', 'events', 'waterfall', 'radar', 'overlay', 'dot', 'venn', 'parallel', 'bipartite', 'upset'];
 // value columns a chart reads, where the number is fixed: histogram = from, to, count; box = min, q1, median, q3, max
-const VALUES = { histogram: 3, box: 5, treemap: 1, heatmap: 1, pyramid: 2, kpibar: 1, range: 3, scatter: 2, bullet: 3, multiples: 1, network: 1, timeline: 2, sankey: 1, events: 1, waterfall: 1, radar: 1 };
+const VALUES = { histogram: 3, box: 5, treemap: 1, heatmap: 1, pyramid: 2, kpibar: 1, range: 3, scatter: 2, bullet: 3, multiples: 1, network: 1, timeline: 2, sankey: 1, events: 1, waterfall: 1, bipartite: 1, upset: 1, radar: 1 };
 // charts that join two named things: labels = [first, second]
-const PAIRED = ['network', 'sankey'];
+const PAIRED = ['network', 'sankey', 'bipartite', 'upset'];
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
 
 // analytics: Map of id -> analytics definition. -> { viz, base } where base is what runs, with the parameters a person may set
