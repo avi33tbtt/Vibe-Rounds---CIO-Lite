@@ -6,6 +6,11 @@
 //     -> { success, ai_generated: true, diagnosis: { system, code, display, patients }, elements, pathways, dropped,
 //          droppedCount, cohort: { id, name } | null, model, provider }
 //        Each element, pathway and step also has status: ready | partial | unavailable ("not in this data"), with reasons.
+//   POST /api/context/run { suggestion: { diagnosis: { system, code }, element } or { diagnosis, pathway: { name, steps } },
+//        batchId?, drilldown? }  -> { success, diagnosis, kind, name, runs: [{ template_id, ...template run } or
+//        { template_id, error }], cohort }
+//        The suggestion comes back from the browser, so it is checked again: codes, template ids and settings. It names
+//        templates and values, never SQL. A step that cannot run is reported in its place; the others still run.
 //
 // The model gets the diagnosis (its name read from the data, not from the browser) and the template catalog: no patient
 // data and no counts. The status is worked out afterwards, here, on the read-only connection. An active cohort wins over
@@ -176,12 +181,51 @@ async function addStatus(db, { batchId, cohort, dx, reply, defs, preview }) {
   return { elements, pathways, dropped: reply.dropped };
 }
 
+// The suggestion sent back to be run -> { kind, name, steps: [{ template_id, parameters, population }], element? }
+function cleanSuggestion(suggestion, dx, defs) {
+  const plain = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+  if (!plain(suggestion)) throw bad('Send a suggestion to run.');
+  const { element, pathway } = suggestion;
+  if (plain(element) === plain(pathway)) throw bad('Send one element or one pathway.');
+  if (element) {
+    const c = C.checkCode(element.resource, element);
+    if (c.error) throw bad('Element: ' + c.error);
+    const clean = { resource: element.resource, ...c, unit: typeof element.unit === 'string' && element.unit.length <= 20 ? element.unit : null };
+    return { kind: 'element', name: clean.display || clean.code, element: clean, steps: C.elementSpecs(dx, clean, clean.unit) };
+  }
+  const steps = pathway.steps;
+  if (!Array.isArray(steps) || !steps.length || steps.length > C.LIM.STEPS) throw bad(`A pathway has 1 to ${C.LIM.STEPS} steps.`);
+  return { kind: 'pathway', name: typeof pathway.name === 'string' ? pathway.name.slice(0, C.LIM.NAME) : 'Pathway', steps: steps.map(s => {
+    const def = plain(s) && defs.find(d => d.id === s.template_id && (d.population || []).includes('diagnosis'));
+    if (!def) throw bad('A step names a template that cannot be run for a diagnosis.');
+    // only the template's own settings, without the analyst's filters (as when the suggestion was checked)
+    const parameters = Object.fromEntries(Object.entries(plain(s.parameters) ? s.parameters : {}).filter(([k]) => Object.hasOwn(def.params || {}, k) && !/^(gender|age_)/.test(k)));
+    return { template_id: def.id, parameters, population: 'diagnosis' };
+  }) };
+}
+
+// A test with no unit takes the one the data uses (an element's unit is kept only if the data has it)
+async function fillUnits(db, { batchId, cohort, dx, plan, defs }) {
+  const find = lookup(db, await buildScope(db, batchId, null, cohort), dx);
+  const out = [];
+  for (const step of plan.steps) {
+    const def = defs.find(d => d.id === step.template_id), m = step.parameters.measure;
+    if (!def || !Object.hasOwn(def.params || {}, 'unit') || !m || typeof m.code !== 'string' || (plan.kind === 'pathway' && step.parameters.unit)) { out.push(step); continue; }
+    const found = await find({ domain: 'observation', system: m.system || null, code: m.code });
+    const wanted = step.parameters.unit, unit = found.units.includes(wanted) ? wanted : found.units[0] || wanted;
+    out.push(unit ? { ...step, parameters: { ...step.parameters, unit } } : step);
+  }
+  return out;
+}
+
 function register(app, getPool, appPool, opts = {}) {
   const deps = {
     cohort: () => cohorts.active(), ranges: () => loadRanges(appPool),
     list: (batchId, q, cohort) => readOnly(getPool, db => options.concepts(db, batchId, 'diagnosis-concepts', { q, limit: LIST_LIMIT }, cohort)),
     find: (batchId, dx, cohort) => readOnly(getPool, db => findDiagnosis(db, batchId, dx, cohort)),
     check: args => readOnly(getPool, db => addStatus(db, args)),
+    units: args => readOnly(getPool, db => fillUnits(db, args)),
+    run: (spec, drilldown, cohort, ranges) => T.run(getPool, { spec, drilldown }, cohort, ranges),
     ...opts.deps
   };
   const route = (method, path, what, work) => app[method](path, async (req, res) => {
@@ -225,6 +269,30 @@ function register(app, getPool, appPool, opts = {}) {
     return { ai_generated: true, diagnosis: dx, ...out, droppedCount: out.dropped.length,
       cohort: cohort ? { id: String(cohort.id), name: cohort.name } : null, model: cfg.model, provider: llm.labelOf(cfg) };
   });
+
+  // No model is involved here
+  route('post', '/api/context/run', 'Running the suggestion', async req => {
+    const body = req.body || {}, suggestion = body.suggestion;
+    const picked = C.cleanDiagnosis(suggestion && suggestion.diagnosis);
+    const cohort = await deps.cohort();
+    const batchId = cohort ? cohort.population_scope : typeof body.batchId === 'string' ? body.batchId : '';
+    const dx = await deps.find(batchId, picked, cohort);
+    const defs = T.DEFINITIONS;
+    const plan = cleanSuggestion(suggestion, dx, defs);
+    const steps = await deps.units({ batchId, cohort, dx, plan, defs });
+    const ranges = await deps.ranges();
+    const runs = [];
+    for (const step of steps) {
+      try {
+        const spec = C.specFor(dx, step, defs.find(d => d.id === step.template_id), { batch_id: batchId || null });
+        runs.push({ template_id: step.template_id, ...(await deps.run(spec, body.drilldown === true, cohort, ranges)) });
+      } catch (e) {
+        if (!e.status) throw e;
+        runs.push({ template_id: step.template_id, error: e.message });
+      }
+    }
+    return { diagnosis: dx, kind: plan.kind, name: plan.name, runs, cohort: cohort ? { id: String(cohort.id), name: cohort.name } : null };
+  });
 }
 
 async function selftest() {
@@ -266,8 +334,23 @@ async function selftest() {
   assert.ok(sent[0].includes('Name from data') && !sent[0].includes('INJECTED') && !JSON.stringify(ok.body).includes('sk-test'));
   replies.push('x', 'x', 'x');
   assert.strictEqual((await suggest({ code: '44054006' })).status, 502);
+  // running: the suggestion is checked again, and one failing step does not stop the others
+  const ran = [];
+  register(app, () => null, null, { deps: {
+    cohort: async () => null, ranges: async () => undefined, find: async (b, dx) => ({ ...dx, display: 'D', patients: 1 }),
+    units: async ({ plan }) => plan.steps,
+    run: async spec => { ran.push(spec); if (spec.template_id === 'test-trend') throw bad('no unit'); return { rows: [] }; }
+  } });
+  const go = suggestion => send('/api/context/run', { body: { suggestion } });
+  const diagnosis = { system: C.SYS.snomed, code: '44054006' };
+  const el = await go({ diagnosis, element: { resource: 'Observation', system: 'LOINC', code: '4548-4', unit: '%' } });
+  assert.deepStrictEqual(el.body.runs.map(r => [r.template_id, r.error]), [['test-value-distribution', undefined], ['test-trend', 'no unit'], ['abnormal-results', undefined]]);
+  const pw = await go({ diagnosis, pathway: { name: 'P', steps: [{ template_id: 'diagnosis-frequency', parameters: { top: 5, gender: ['f'], sql: 'DROP' } }] } });
+  assert.deepStrictEqual([pw.status, ran.at(-1).parameters, ran.at(-1).population.cohort_type], [200, { top: 5 }, 'diagnosis']);
+  for (const x of [undefined, { diagnosis }, { diagnosis, element: {}, pathway: {} }, { diagnosis, element: { resource: 'Observation', system: 'LOINC', code: '1' } },
+    { diagnosis, pathway: { steps: [] } }, { diagnosis, pathway: { steps: [{ template_id: 'drop-tables' }] } }]) assert.strictEqual((await go(x)).status, 400, JSON.stringify(x));
   console.log('routes-context.js self-test: all checks passed');
 }
 
-module.exports = { register, findDiagnosis, addStatus, judge, judgeUnit, selftest };
+module.exports = { register, findDiagnosis, addStatus, cleanSuggestion, fillUnits, judge, judgeUnit, selftest };
 if (require.main === module && process.argv.includes('--selftest')) selftest();
