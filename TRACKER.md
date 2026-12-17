@@ -75,15 +75,16 @@ Read that section first; open the blueprint only for the part a task names. Ever
 **Saving your own**
 
 **Rest of the catalog**
-- [ ] T06f (S) Abnormal / high / low results using the Reference ranges (range source shown)
 
 **Finish**
 - [ ] T07a (S) Tests on hard data: empty domain, several batches with repeated records, two code systems, missing dates, mixed units, wrong values, large results
 - [ ] T07b (S) README section, limitations, check the Definition of done (blueprint §14)
 
+**After the templates**
+- [ ] A05e (S) Output section: Save / Open saved session (needs a sessions table and routes)
+- [ ] A05f (S) Output section: Suggest next steps and Insights on all output (AI). The analytics templates serve as the catalog. Insights sends result tables to the model: aggregated results only, never drill-down IDs, and say so on screen. Split if larger than S
+
 ## Later
 Deferred: "do next" skips these until asked.
-- [ ] A05e (S) Output section: Save / Open saved session (needs a sessions table and routes). Left out of A05d on purpose
-- [ ] A05f (S) Output section: Suggest next steps and Insights on all output (AI). They need the analytics catalog, which Lite does not have
 - [ ] A02 (S) Connect to a FHIR server: server routes and host checks
 - [ ] A03 (S) Connect to a FHIR server: UI

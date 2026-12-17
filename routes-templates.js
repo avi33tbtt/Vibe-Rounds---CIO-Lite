@@ -28,8 +28,9 @@ const { runQuery } = require('./routes-custom');
 const { normalizeEnrich } = require('./enrich-keys');
 const { verifyReadOnly } = require('./readonly');
 const options = require('./tpl-options');
+const { load: loadRanges } = require('./routes-ranges');
 
-const DEFINITIONS = [...require('./tpl-catalog-people'), ...require('./tpl-catalog-diagnoses'), ...require('./tpl-catalog-tests'), ...require('./tpl-catalog-treatments'), ...require('./tpl-catalog-care'), ...require('./tpl-catalog-claims'), ...require('./tpl-catalog-quality')];
+const DEFINITIONS = [...require('./tpl-catalog-people'), ...require('./tpl-catalog-diagnoses'), ...require('./tpl-catalog-tests'), ...require('./tpl-catalog-treatments'), ...require('./tpl-catalog-care'), ...require('./tpl-catalog-claims'), ...require('./tpl-catalog-quality'), ...require('./tpl-catalog-ranges')];
 const byId = new Map(DEFINITIONS.map(d => [d.id, d]));
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -56,14 +57,14 @@ function withCohort(spec, cohort) {
   return { ...spec, scope };
 }
 
-function prepare(input, cohort, enrich) {
+function prepare(input, cohort, enrich, ranges) {
   if (!isObject(input)) throw bad('Send a specification as { "spec": { ... } }.');
   const def = find(input.template_id);
-  return { def, r: compile(withCohort(input, cohort), def, { enrich }) };
+  return { def, r: compile(withCohort(input, cohort), def, { enrich, ranges }) };
 }
 
-function preview(input, cohort) {
-  const { def, r } = prepare(input, cohort);
+function preview(input, cohort, ranges) {
+  const { def, r } = prepare(input, cohort, undefined, ranges);
   if (!r.ok) return { english: null, sql: null, values: [], warnings: [], errors: r.errors };
   return { english: english(r.spec, def), sql: r.sql, values: r.values, mode: r.mode, drilldown: r.drilldown, spec: r.spec, spec_hash: r.spec_hash, warnings: r.warnings, errors: [] };
 }
@@ -73,9 +74,9 @@ const SMALL = 5;
 const smallGroups = rows => rows.some(r => typeof r.patients === 'number' && r.patients > 0 && r.patients < SMALL)
   ? [`Some counts are under ${SMALL} patients: read them with care.`] : [];
 
-async function run(getPool, body, cohort) {
+async function run(getPool, body, cohort, ranges) {
   const b = body || {}, enrich = normalizeEnrich(b.enrich) || [];
-  const { def, r } = prepare(b.spec, cohort, enrich);
+  const { def, r } = prepare(b.spec, cohort, enrich, ranges);
   if (!r.ok) throw bad(r.errors.map(e => (e.path ? e.path + ': ' : '') + e.message).join(' '));
   // the same cohort the specification names, even if another is activated meanwhile
   const out = await runQuery(getPool, { sql: r.sql, values: r.values, mode: r.mode, enrich, batchId: r.spec.scope.batch_id, title: r.title,
@@ -101,7 +102,8 @@ async function catalog(getPool, batchId, cohort) {
   return DEFINITIONS.map(d => ({ ...card(d), ...(caps ? options.status(d, caps) : { status: 'unavailable', reasons: [why] }) }));
 }
 
-function register(app, getPool) {
+function register(app, getPool, appPool) {
+  const ranges = () => loadRanges(appPool);
   const route = (method, path, what, work) => app[method](path, async (req, res) => {
     res.set('Cache-Control', 'no-store');
     try { res.json({ success: true, ...(await work(req)) }); }
@@ -115,8 +117,8 @@ function register(app, getPool) {
   route('get', '/api/templates/capabilities', 'Reading the data capabilities', async req => ({ capabilities: await readOnly(getPool, async db => options.capabilities(db, String(req.query.batchId || ''), await cohorts.active())) }));
   route('get', '/api/templates/options', 'Reading the option list', req => readOnly(getPool, async db => options.list(db, String(req.query.batchId || ''), req.query.type, { q: req.query.q, limit: req.query.limit, code: req.query.code, system: req.query.system }, await cohorts.active())));
   route('get', '/api/templates/:id', 'Reading a template', req => ({ template: detail(find(req.params.id)) }));
-  route('post', '/api/templates/preview', 'Template preview', async req => preview(req.body && req.body.spec, await cohorts.active()));
-  route('post', '/api/templates/run', 'Running the template', async req => run(getPool, req.body, await cohorts.active()));
+  route('post', '/api/templates/preview', 'Template preview', async req => preview(req.body && req.body.spec, await cohorts.active(), await ranges()));
+  route('post', '/api/templates/run', 'Running the template', async req => run(getPool, req.body, await cohorts.active(), await ranges()));
 }
 
 module.exports = { register, preview, DEFINITIONS };

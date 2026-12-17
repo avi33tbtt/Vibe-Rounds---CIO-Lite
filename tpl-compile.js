@@ -8,6 +8,7 @@
 //              t.param(key) reads a parameter, t.bind(value) returns its placeholder. Every parameter given must be read,
 //              so the English question can never name a choice the SQL ignores.
 //   ctes(t)    optional: more named steps after pop, as text 'name AS (SELECT ...), name2 AS (...)' (same t as sql)
+//   t.ranges   the Reference ranges tab ({ reviewer, useDemo, useConvert }), from options.ranges; may be undefined
 //   notes      optional: sentences added to the warnings of every run
 //   check(p)   optional: returns { path, message } when the parameters clash with each other, else null
 //   dates      true when the SQL reads event dates (V4; a period parameter does the same)
@@ -52,7 +53,7 @@ function compile(input, definition, options = {}) {
   if (lo !== undefined || hi !== undefined) warnings.push('Patients without a birth date are left out by the age filter.');
 
   // extra named steps after pop (for example the de-duplicated results): their values are bound after the population filters
-  const extra = definition.ctes ? definition.ctes({ bind, param, spec }).trim() : '';
+  const extra = definition.ctes ? definition.ctes({ bind, param, spec, ranges: options.ranges }).trim() : '';
   const cte = `WITH pop AS (SELECT p.patient_id, p.gender, p.birth_date, ${AGE} AS age FROM p${where.length ? ' WHERE ' + where.join(' AND ') : ''})${extra ? ',\n' + extra : ''}`;
   const body = definition.sql({ bind, param, spec }).trim();
   const sql = `${cte}\n${body}`;

@@ -72,6 +72,13 @@ function rangeRow(o) {
     low: o.abnormal_low, high: o.abnormal_high, note: o.note, reviewedBy: o.reviewed_by, reviewedAt: o.reviewed_at, source: 'reviewer' };
 }
 
+// the tab's ranges and switches, as the Analytics templates need them
+async function load(pool) {
+  const rows = (await pool.query(`SELECT ${COLS} FROM concept_overrides WHERE kind = 'lab_limit' AND decision <> 'rejected' ORDER BY reviewed_at DESC, id DESC LIMIT 5000`)).rows;
+  const set = new Map((await pool.query('SELECT key, value FROM app_settings WHERE key = ANY($1)', [[DEMO_KEY, CONVERT_KEY]])).rows.map(r => [r.key, r.value]));
+  return { reviewer: rows.map(rangeRow), useDemo: set.get(DEMO_KEY) !== 'off', useConvert: set.get(CONVERT_KEY) === 'on' };
+}
+
 function register(app, pool, getReadPool) {
   const route = (method, path, what, work) => app[method](path, async (req, res) => {
     res.set('Cache-Control', 'no-store');
@@ -185,7 +192,7 @@ function register(app, pool, getReadPool) {
   });
 }
 
-module.exports = { register, clean, rangeRow, DEMO_KEY, CONVERT_KEY };
+module.exports = { register, load, clean, rangeRow, DEMO_KEY, CONVERT_KEY };
 
 module.exports.selftest = async () => {
   const assert = require('assert');
