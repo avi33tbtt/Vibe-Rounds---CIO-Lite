@@ -1,12 +1,13 @@
 'use strict';
 // Population / batch routes: what is in the database (batches and batch groups, with record counts) and the details of one population.
 // Taken from VibeRounds-Clinical-Analytics-App (server.js /api/db-overview and population-details, population.js).
-// Cohorts are left out: a population is one batch, a batch group (name, name_1, name_2 ...) or everything.
+// An active cohort limits the details; deleting batches deletes their cohorts. A population is one batch, a batch group (name, name_1, name_2 ...) or everything.
 // Reading runs in a read-only transaction on the verified read-only connection. Deleting uses the main connection and
 // is gated before it gets here: administrator (auth.js) and import password (routes-import.js).
 const pop = require('./population');
 const { verifyReadOnly } = require('./readonly');
-const { listTables } = require('./custom-views');
+const { listTables, buildScope } = require('./custom-views');
+const cohorts = require('./cohort-store');
 
 const bad = (msg, status) => Object.assign(new Error(msg), { status });
 const TYPES = { patient: 'Patients', encounter: 'Encounters', observation: 'Observations', diagnosis: 'Conditions', procedure: 'Procedures',
@@ -37,14 +38,18 @@ async function overview(db) {
 // key = '' (everything), 'group:<base>' or 'batch:<suffix>' (a bare suffix is a batch)
 async function details(db, key) {
   const { names, batches } = await listTables(db);
-  const k = key ? pop.toKey(key) : null;
-  if (key && !k) throw bad('That population name is not valid.', 400);
+  const cohort = await cohorts.active();   // the cohort's population wins over the one asked for
+  const wanted = cohort ? cohort.population_scope : key;
+  const k = wanted ? pop.toKey(wanted) : null;
+  if (wanted && !k) throw bad('That population name is not valid.', 400);
   const suffixes = k ? pop.suffixes(k, batches) : batches;
   if (!suffixes.length) throw bad(k ? 'That population was not found.' : 'No imported data found. Import a batch or generate synthetic data first.', 404);
 
   // One row per patient_id even when the same id sits in several batches (the same rule as the Analytics scope)
-  const src = `(SELECT DISTINCT ON (patient_id) patient_id, gender, birth_date, json_content FROM (${
-    suffixes.map(s => `SELECT patient_id, gender, birth_date, json_content FROM fhir_patient_${s}`).join(' UNION ALL ')}) pu ORDER BY patient_id) AS patients`;
+  const src = cohort
+    ? `(${(await buildScope(db, k, null, cohort)).with} SELECT patient_id, gender, birth_date, pj AS json_content FROM p) AS patients`
+    : `(SELECT DISTINCT ON (patient_id) patient_id, gender, birth_date, json_content FROM (${
+      suffixes.map(s => `SELECT patient_id, gender, birth_date, json_content FROM fhir_patient_${s}`).join(' UNION ALL ')}) pu ORDER BY patient_id) AS patients`;
   const one = async sql => (await db.query(sql)).rows;
   const total = int((await one(`SELECT count(*) AS n FROM ${src}`))[0].n);
   const gender = (await one(`SELECT COALESCE(gender, 'Unknown') AS value, count(*) AS count FROM ${src} GROUP BY 1 ORDER BY 2 DESC, 1`)).map(r => ({ value: r.value, count: int(r.count) }));
@@ -67,7 +72,7 @@ async function details(db, key) {
     return (await one(`SELECT code, count(*) AS count FROM (${u}) AS u GROUP BY code ORDER BY count DESC, code LIMIT 10`)).map(r => ({ code: r.code, count: int(r.count) }));
   };
   return {
-    population: k || '', total_patients: total, source_batches: suffixes, gender,
+    population: k || '', ...(cohort ? { cohort: cohort.name } : {}), total_patients: total, source_batches: suffixes, gender,
     age: { with_birth_date: int(a.with_dob), missing_birth_date: total - int(a.with_dob), oldest_dob: a.oldest_dob, youngest_dob: a.youngest_dob, avg_age: a.avg_age, median_age: a.median_age },
     race_data_patients: race, counts, top_conditions: await top('diagnosis'), top_observations: await top('observation'),
   };
@@ -87,6 +92,7 @@ async function remove(pool, kind, name) {
     for (const s of members) {   // s is [a-z0-9_] only (listTables)
       for (const t of BATCH_TABLES) await client.query(`DROP TABLE IF EXISTS fhir_${t}_${s}`);
     }
+    await cohorts.prune(client, batches.filter(s => !members.includes(s)));   // the deleted population's cohorts go with it
     await client.query('COMMIT');
     return members;
   } catch (e) {

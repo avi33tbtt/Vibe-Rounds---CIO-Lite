@@ -234,7 +234,7 @@
     meta = meta || {};
     const run = {
       n: ++seq, title: result.title, ranAt: meta.ranAt || new Date().toISOString(), tag: meta.tag, mode: result.mode, sql: typeof result.sql === 'string' ? result.sql.slice(0, 8000) : '',
-      patients: result.scope.patients, population: result.scope.batches.join(', '), asOf: result.scope.asOf,
+      patients: result.scope.patients, population: (result.scope.cohort ? 'cohort ' + result.scope.cohort.name + ' · ' : '') + result.scope.batches.join(', '), asOf: result.scope.asOf,
       columns: result.columns, rows: result.rows, truncated: !!result.truncated,
       drill: result.drilldown, scopeKey: meta.scopeKey,   // case IDs stay in the browser: they are not part of the output JSON
       hide: { charts: hidden.charts, tables: hidden.tables },   // a new run follows the 'all' switches

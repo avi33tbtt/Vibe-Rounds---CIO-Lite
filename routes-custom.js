@@ -1,6 +1,6 @@
 'use strict';
 // Plain-English analytics: draft a query with the AI model, then run it on the read-only connection.
-// Taken from VibeRounds-Clinical-Analytics-App (analytics.js). Disease / department plans, cohorts are left out.
+// Taken from VibeRounds-Clinical-Analytics-App (analytics.js). Disease / department plans are left out. Runs follow the active cohort.
 // The model gets the question, the view definitions and demo codes: never patient data.
 const llm = require('./llm');
 const T = require('./terminology');
@@ -226,7 +226,7 @@ function register(app, readPoolOrGetter) {
       return {
         ...(drilldown ? { drilldown } : {}),
         title: String(b.title || 'Custom analytic').slice(0, 80), mode, sql: c.sql,
-        scope: { patients: scope.patients, batches: scope.batches, asOf: scope.asOf, ...(enrich.length ? { enrich: { domains: scope.enrich, counts } } : {}) },
+        scope: { patients: scope.patients, batches: scope.batches, asOf: scope.asOf, ...(scope.cohort ? { cohort: scope.cohort } : {}), ...(enrich.length ? { enrich: { domains: scope.enrich, counts } } : {}) },
         columns: r.fields.map(f => f.name),
         rows: rows.map(cleanRow),
         truncated: r.rows.length > MAX_ROWS

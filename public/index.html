@@ -136,6 +136,7 @@
   </section>
   <section class="tab-panel" id="tab5">
     <div class="page-head"><h2>Analytics</h2></div>
+    <div id="cohortBar" class="status-output" role="status"></div>
     <details class="card">
       <summary>AI settings <span id="llmSummary" class="an-muted"></span></summary>
       <p class="an-muted">Pick a provider and paste your own key. Settings are saved on the server and stay after you reload the page or the server restarts. The key is stored encrypted in the database and is never sent back to the browser (only its last 4 characters are shown). These settings apply to everyone who uses this server.</p>
@@ -185,6 +186,30 @@
       </div>
       <div id="popStatus" class="status-output" role="status"></div>
       <div id="popDetails"></div>
+    </details>
+    <details class="card" id="cohortCreate">
+      <summary id="coFormTitle">Create a cohort</summary>
+      <p class="an-muted">A cohort is a part of one population, chosen by SQL. Write a condition on the patients, for example <code>gender = 'female'</code>, or a query that returns <code>patient_id</code>, for example <code>SELECT patient_id FROM dx WHERE code = '44054006'</code>. Views: p, dx, ob, rx, pr, en, al, im, cv, cl, ref. A new cohort becomes the active one.</p>
+      <form id="coForm">
+        <div class="form-grid">
+          <label>Select population<select id="coPopulation" required></select></label>
+          <label>Name<input type="text" id="coName" maxlength="100" required></label>
+          <label>Description<input type="text" id="coDescription" maxlength="500"></label>
+        </div>
+        <label class="stack">SQL query<textarea id="coSql" rows="4" spellcheck="false" maxlength="8000" required></textarea></label>
+        <div class="btn-row">
+          <button type="submit" id="coSave" class="btn-primary">Create cohort</button>
+          <button type="button" id="coCancel" hidden>Cancel edit</button>
+        </div>
+      </form>
+      <div id="coStatus" class="status-output" role="status"></div>
+    </details>
+    <details class="card" id="cohortList" open>
+      <summary>Existing cohorts <span id="coCount" class="an-muted"></span></summary>
+      <p class="an-muted">While a cohort is active, every query on this tab runs on it, whatever the Population / batch picker shows. Each population has a full cohort.</p>
+      <div class="btn-row"><button type="button" id="coRefresh">Refresh list</button></div>
+      <div id="coListStatus" class="status-output" role="status"></div>
+      <div id="coTable"></div>
     </details>
     <details class="card" id="anExplorer">
       <summary>Patient data explorer</summary>
@@ -349,6 +374,7 @@
 <script src="/patients.js"></script>
 <script src="/population.js"></script>
 <script src="/enrich.js"></script>
+<script src="/cohorts.js"></script>
 <script src="/api/lab-ranges/module.js"></script>
 <script src="/ranges.js"></script>
 </body>

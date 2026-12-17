@@ -70,6 +70,20 @@ function checkCriteria(sql) {
   return { ok: true, sql: s };
 }
 
+// ---- cohort criteria: a WHERE condition on p, or a SELECT that returns patient_id. -> { ok, sql } ---------------------
+function checkCohortCriteria(sql) {
+  const s = String(sql == null ? '' : sql).trim().replace(/;+\s*$/, '');
+  if (!s) return { ok: false, error: 'Write the SQL query for the cohort.' };
+  if (s.length > MAX_SQL) return { ok: false, error: `The query is too long (limit ${MAX_SQL} characters).` };
+  const g = checkCriteria(s);
+  if (!g.ok) return { ok: false, error: g.error.replace('Cohort criteria', 'The query') };
+  const body = stripStrings(s);
+  const hit = body.match(NOT_ALLOWED_TABLES);
+  if (hit) return { ok: false, error: `Use only the views p, dx, ob, rx, pr, en, al, im, cv, cl and ref (not "${hit[0]}").` };
+  if (/\$\d/.test(body)) return { ok: false, error: 'Placeholders such as $1 are not allowed: write the value itself.' };
+  return { ok: true, sql: s };
+}
+
 // ---- checks ------------------------------------------------------------------------------------------------------
 const wordRe = names => new RegExp(`(?<![A-Za-z0-9_])(?:${names.join('|')})(?![A-Za-z0-9_])`, 'i');
 
@@ -180,8 +194,10 @@ function selftest() {
   const m = (rows, ddRows) => drilldownMatch(rows, { countCols: ['n'] }, ddRows);
   assert.deepStrictEqual(m([{ g: 'f', n: 2 }], [{ g: 'f', n: 2, __dd_ids: ['a', 'b'], __dd_n: 2 }]), [{ ids: ['a', 'b'], total: 2, truncated: false }]);
   assert.strictEqual(m([{ n: 1 }], [{ n: 1, __dd_ids: ['a'], __dd_n: 1 }, { n: 1, __dd_ids: ['b'], __dd_n: 1 }])[0], null);
+  for (const q of ["gender = 'female'", "SELECT patient_id FROM dx WHERE code = '44054006';"]) assert.ok(checkCohortCriteria(q).ok, q);
+  for (const q of ['', 'true) OR (true', 'true; DROP TABLE p', 'patient_id IN (SELECT patient_id FROM fhir_patient_x)', 'SELECT * FROM cohorts', 'gender = $1', 'true -- x']) assert.ok(!checkCohortCriteria(q).ok, q);
   console.log('sql-guard.js self-test: all checks passed');
 }
 
-module.exports = { checkQuery, checkCriteria, drilldownSql, drilldownMatch, MODES, MAX_SQL, DD_CAP, DD_MAX_GROUPS };
+module.exports = { checkQuery, checkCriteria, checkCohortCriteria, drilldownSql, drilldownMatch, MODES, MAX_SQL, DD_CAP, DD_MAX_GROUPS };
 if (require.main === module && process.argv.includes('--selftest')) selftest();

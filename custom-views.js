@@ -1,8 +1,11 @@
 'use strict';
 // The views a custom query may read (p, dx, ob, rx, pr, en, al, im, cv, cl, ref), built over the chosen batches.
-// Taken from VibeRounds-Clinical-Analytics-App (analytics.js, resolveScope). Cohorts are left out.
+// Taken from VibeRounds-Clinical-Analytics-App (analytics.js, resolveScope).
+// An active cohort (cohort-store.js) replaces the chosen batches with its own population and narrows the patients.
 // V3 / V5: approved enrichment codes are joined onto the domains in `enrich`; without it the views are the plain ones.
 const pop = require('./population');
+const cohorts = require('./cohort-store');
+const { checkCohortCriteria } = require('./sql-guard');
 const { normSql, ENRICH_DOMAINS, ENRICH_OK, normalizeEnrich } = require('./enrich-keys');
 const bad = (msg, status) => Object.assign(new Error(msg), { status });
 const tbl = (type, s) => `fhir_${type}_${s}`;
@@ -15,13 +18,26 @@ async function listTables(db) {
   return { names, batches };
 }
 
-// batchId empty = all batches; otherwise a batch name, 'batch:<suffix>' or 'group:<base>' (population.js). -> { with, batches, asOf, patients }
-async function buildScope(db, batchId, enrichOpt) {
+// batchId empty = all batches; otherwise a batch name, 'batch:<suffix>' or 'group:<base>' (population.js). -> { with, batches, asOf, patients, cohort }
+// cohort: leave out to use the active one (its population then wins over batchId); null for none.
+async function buildScope(db, batchId, enrichOpt, cohort) {
   const enrich = normalizeEnrich(enrichOpt) || [];
+  const use = cohort === undefined ? await cohorts.active() : cohort;
   const { names, batches } = await listTables(db);
-  const key = batchId ? pop.toKey(String(batchId)) : null;
-  const suffixes = batchId ? pop.suffixes(key, batches) : batches;
-  if (!suffixes.length) throw bad(batchId ? 'That batch or batch group was not found.' : 'No imported data found. Import a batch or generate synthetic data first.', 404);
+  const wanted = use ? use.population_scope : batchId;
+  const key = wanted ? pop.toKey(String(wanted)) : null;
+  const suffixes = wanted ? pop.suffixes(key, batches) : batches;
+  if (!suffixes.length) throw bad(wanted ? 'That batch or batch group was not found.' : 'No imported data found. Import a batch or generate synthetic data first.', 404);
+
+  let narrowed = null;   // SQL of the cohort's patients
+  if (use && use.criteria_sql) {
+    const c = checkCohortCriteria(use.criteria_sql);   // checked again: the stored text goes into SQL
+    if (!c.ok) throw bad('Cohort "' + use.name + '": ' + c.error);
+    // The criteria see the whole population, without enrichment, so a cohort holds the same patients under every method
+    const whole = await buildScope(db, key, null, null);
+    const where = /^\s*(?:select|with)\b/i.test(c.sql) ? `patient_id IN (SELECT q.patient_id FROM (\n${c.sql}\n) q)` : `(\n${c.sql}\n)`;
+    narrowed = `${whole.with} SELECT patient_id, gender, birth_date, pj FROM p WHERE ${where}`;
+  }
     const un = (type, cols, emptyCols) => {
       const parts = suffixes.filter(s => names.has(tbl(type, s))).map(s => `SELECT ${cols} FROM ${tbl(type, s)}`);
       return parts.length ? parts.join(' UNION ALL ') : `SELECT ${emptyCols} WHERE false`;
@@ -59,7 +75,8 @@ async function buildScope(db, batchId, enrichOpt) {
   // Domain names come from a fixed list (normalizeEnrich), so they are safe inside the SQL text
   const enr = enrich.length ? `enr AS (SELECT domain, text_key, system, code, display FROM code_enrichment WHERE ${ENRICH_OK} AND domain IN (${enrich.map(d => `'${d}'`).join(', ')})),\n    ` : '';
   // One row per patient_id even when the same id sits in several batches: duplicates would multiply joins
-  const withSql = `WITH ${enr}p AS (SELECT DISTINCT ON (patient_id) patient_id, gender, birth_date, pj FROM (${pParts.join(' UNION ALL ')}) pu ORDER BY patient_id),
+  const people = narrowed || `SELECT DISTINCT ON (patient_id) patient_id, gender, birth_date, pj FROM (${pParts.join(' UNION ALL ')}) pu ORDER BY patient_id`;
+  const withSql = `WITH ${enr}p AS (${people}),
     ${Object.keys(plain).map(cte).join(',\n    ')},
     en AS (SELECT patient_id, encounter_type AS cls, start_date, end_date, json_content AS j FROM (${un('encounter', 'patient_id, encounter_type, start_date, end_date, json_content', `NULL::text AS patient_id, NULL::text AS encounter_type, NULL::timestamp AS start_date, NULL::timestamp AS end_date, NULL::jsonb AS json_content`)}) u WHERE ${inP}),
     cv AS (${cv}),
@@ -67,7 +84,7 @@ async function buildScope(db, batchId, enrichOpt) {
   // The as-of date is the latest clinical date in the data
   const d = (await db.query(`${withSql} SELECT to_char(GREATEST((SELECT max(effective_date) FROM ob), (SELECT max(start_date) FROM en), (SELECT max(onset_date) FROM dx), (SELECT max(prescribed_date) FROM rx), (SELECT max(performed_date) FROM pr)), 'YYYY-MM-DD') AS d, (SELECT count(*)::int FROM p) AS n`)).rows[0];
   const asOf = d.d || new Date().toISOString().slice(0, 10);
-  return { with: `${withSql}, ref AS (SELECT '${asOf}'::date AS d)`, batches: suffixes, asOf, patients: d.n, enrich };
+  return { with: `${withSql}, ref AS (SELECT '${asOf}'::date AS d)`, batches: suffixes, asOf, patients: d.n, enrich, cohort: use && use.name ? { id: String(use.id || ''), name: use.name } : null };
 }
 
 module.exports = { listTables, buildScope };

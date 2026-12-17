@@ -1,7 +1,7 @@
 'use strict';
 // Patient data explorer routes (E01a): browse the patients of the chosen population and open one record.
-// Taken from VibeRounds-Clinical-Analytics-App (evidence.js patientExplorer, commit 433ff95). Cohorts, the Case app link
-// and the cohort filter are left out. The scope is the same one the plain-English runs use (custom-views.js buildScope).
+// Taken from VibeRounds-Clinical-Analytics-App (evidence.js patientExplorer, commit 433ff95). The Case app link and the
+// cohort filter are left out; the active cohort applies. The scope is the same one the plain-English runs use (custom-views.js buildScope).
 //
 //   GET /api/explorer/patients?[population=][&q=][&concept=][&gender=][&ageMin=][&ageMax=][&sort=id|age_desc|age_asc][&limit=25][&offset=0]
 //        population  '' (everything), 'group:<base>' or 'batch:<suffix>' (a bare suffix is a batch). batchId is accepted as an alias
@@ -140,7 +140,7 @@ function shapeDetail(row) {
 const one = v => (Array.isArray(v) ? v[0] : v);
 const int = (v, lo, hi, def) => { if (v === undefined || v === '') return def; const x = Math.floor(Number(v)); if (!Number.isFinite(x)) return def; return Math.min(hi, Math.max(lo, x)); };
 const bad = (msg, status) => Object.assign(new Error(msg), { status });
-const scopeOut = ctx => ({ patients: ctx.patients, batches: ctx.batches, asOf: ctx.asOf });
+const scopeOut = ctx => ({ patients: ctx.patients, batches: ctx.batches, asOf: ctx.asOf, ...(ctx.cohort ? { cohort: ctx.cohort } : {}) });
 const populationOf = q => { const v = one(q.population !== undefined ? q.population : q.batchId); return typeof v === 'string' ? v : ''; };
 
 // Reads the query string into checked filters. Throws a 400 for a bad value.

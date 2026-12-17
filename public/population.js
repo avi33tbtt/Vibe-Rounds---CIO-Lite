@@ -36,6 +36,7 @@
       sel.value = keep;
       if (sel.selectedIndex < 0) { sel.value = ''; clear(); }
       label();
+      document.dispatchEvent(new CustomEvent('populations-loaded'));
     } catch (e) { say('error', 'Population list unavailable: ' + e.message); }
   }
 

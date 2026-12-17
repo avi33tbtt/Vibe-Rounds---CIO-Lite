@@ -131,6 +131,8 @@ const requiredPermission = (method, p) => {
   if (method === 'DELETE' && /^\/api\/(batches|batch-groups)\//.test(normPath(p))) return 'data:import';
   // Changing reference ranges is for administrators; anyone signed in can read them
   if (method === 'DELETE' && /^\/api\/overrides\//.test(normPath(p))) return 'settings:write';
+  // Cohorts apply to everyone's queries: changing them is for administrators
+  if (method !== 'GET' && method !== 'HEAD' && /^\/api\/cohorts(\/|$)/.test(normPath(p))) return 'settings:write';
   if (method !== 'POST') return 'app:access';
   if (/^\/api\/(import-fhir|init-schema)$/.test(normPath(p))) return 'data:import';
   if (/^\/api\/(overrides|lab-ranges\/settings|lab-ranges\/import)$/.test(normPath(p))) return 'settings:write';

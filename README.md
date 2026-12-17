@@ -20,6 +20,10 @@ Open http://localhost:3001 and sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`. 
 
 On the **Analytics** tab: save a provider, key and model under **AI settings** (kept in the database, encrypted), set up the read-only connection (`db-readonly.sql`), then chat with the assistant. **Run query** writes one query per question; **Help me plan** talks through what this data can answer and can propose a query (press **Use this query** to move it into the editor). Check the SQL, run it, and the result is added to **Output** together with the query that gave it. Each output table has a **Download CSV** button. Each output also has a copy icon and a **Save query** button; saved queries (yours only, kept in the database) are listed under **Saved queries**, where you can load, copy or delete them.
 
+## Cohorts
+
+On the **Analytics** tab, **Create a cohort**: select a population, give a name and description, and write a SQL query, either a condition on the patients (`gender = 'female'`) or a query returning `patient_id` (`SELECT patient_id FROM dx WHERE code = '44054006'`). Under **Existing cohorts**, activate or deactivate any cohort. While one is active, every query runs on it (for everyone who uses the server). Each population has a `<name>-cohort-full` cohort, and deleting a population deletes its cohorts. Changing cohorts needs an administrator.
+
 ## Drill down
 
 Tick **Drill down** under **Run query** to also get the case IDs behind each group count. They appear under the result in **Output**, with copy and CSV buttons; click an ID to open the patient. The IDs are not sent to the AI model and are not included in **Download output JSON**.

@@ -66,13 +66,51 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Cohorts (L, split)
-- [ ] H01a (S) Server: `cohorts` table (start-up schema, closed to the read-only role and the SQL guard); `cohort-criteria.js` (criteria check, copied from the source `prepareCriteria`) with self-test
-- [ ] H01b (S) Routes: list, get, create (becomes the active one), edit, delete; one population per cohort (`routes-cohorts.js`)
-- [ ] H01c (S) Routes: activate, deactivate, rebind (orphan cohort, population deleted)
-- [ ] H01d (S) Scope: the active cohort narrows `buildScope` (`custom-views.js`): plain-English runs, drill-down, compare; the scope in Output names the cohort
-- [ ] H01e (S) Scope: the active cohort also limits Population details, Patient data explorer and Code enrichment
-- [ ] H01f (S) UI: "Create a cohort" section (name, description, criteria, population from the picker, Create, Refresh), placed after Population / batch
-- [ ] H01g (S) UI: "Existing cohorts" section and active cohort bar (list, patient count, activate, deactivate, rebind, delete), placed after Create a cohort
+All done, see [ARCHIVE.md](ARCHIVE.md).
+
+### Analytics templates (XL, split; see PLAN.md "Analytics templates")
+Read that section first; open the blueprint only for the part a task names. Every task ends with `node --check`, the module's `--selftest`, and for routes a run on PostgreSQL with synthetic data.
+
+**Foundation**
+- [ ] T01a (S) `tpl-spec.js`: specification v1 and parameter types (blueprint §5): validate, refuse unknown keys, canonical form, `spec_hash`; self-test
+- [ ] T01b (S) `tpl-english.js`: question from a specification (§6): display terms, unit of analysis, absent values worded properly; self-test
+- [ ] T01c (S) `custom-views.js`: `code_system` on `rx`, `pr`, `im`, also under V3 / V5; add it to the view list in the AI prompt; check plain-English runs still work
+
+**First path, end to end**
+- [ ] T02a (S) `tpl-compile.js`: definition format, `$n` value binding, population filters (gender, age), mode choice; output passes `checkQuery`; self-test
+- [ ] T02b (S) First two definitions (patient count, gender distribution) and `routes-templates.js`: list, get, preview
+- [ ] T02c (S) Move the run step of `routes-custom.js` into a shared function that takes `values` (drill-down too); `POST /api/templates/run`; custom runs behave as before
+- [ ] T02d (S) UI: "Analytics templates" section before Ask in plain English: list, gender and age controls built from the schema, English and SQL preview with values, Run
+- [ ] T02e (S) Output for template runs: show the question and values, drill-down and CSV work, no Save query; output JSON download and upload keep the specification
+
+**Options from the data**
+- [ ] T03a (S) `tpl-options.js`: capabilities of the chosen population (tables, row counts, date coverage); catalog status ready / partial / unavailable
+- [ ] T03b (S) Option lists: diagnosis, test, medication, procedure, vaccine concepts (system + code + display + patients), search, capped
+- [ ] T03c (S) Option lists: gender, encounter class, unit, severity, payer type, grouping fields, date range
+- [ ] T03d (S) UI controls: searchable concept picker, lists, numbers, date range and "last N months", group by, statistics; options reload when the population changes
+
+**First templates**
+- [ ] T04a (S) Age distribution; count by age band and gender
+- [ ] T04b (S) Diagnosis frequency; patients with one diagnosis; with two
+- [ ] T04c (S) Test frequency; value distribution; mean / median by gender or age band (one unit at a time, record de-duplication)
+- [ ] T04d (S) Test trend over time; tests per patient (relative period from the as-of date)
+- [ ] T04e (S) UI: library search, categories, status badges, purpose and limitations before configuring
+
+**Saving your own**
+- [ ] T05a (S) `analytics_templates` table (private: `readonly.js`, `sql-guard.js`, start-up before the lock); `/api/my-templates`, owner only, version on change
+- [ ] T05b (S) UI: save, rename, duplicate, open, delete; warn when a saved value is not in the current data
+
+**Rest of the catalog**
+- [ ] T06a (S) Medication, procedure, immunization frequency
+- [ ] T06b (S) Encounters by type and period; time since last encounter; allergies
+- [ ] T06c (S) Co-occurring diagnoses; cohort A vs B
+- [ ] T06d (S) Payer distribution; claims use and amounts (check the claim fields first)
+- [ ] T06e (S) Missingness of supported fields; date coverage and resource counts
+- [ ] T06f (S) Abnormal / high / low results using the Reference ranges (range source shown)
+
+**Finish**
+- [ ] T07a (S) Tests on hard data: empty domain, several batches with repeated records, two code systems, missing dates, mixed units, wrong values, large results
+- [ ] T07b (S) README section, limitations, check the Definition of done (blueprint §14)
 
 ## Later
 Deferred: "do next" skips these until asked.

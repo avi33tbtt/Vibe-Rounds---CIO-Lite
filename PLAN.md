@@ -93,6 +93,12 @@ Copy the source's "Create a cohort" and "Existing cohorts" sections. A cohort is
 | Create a cohort | `index.html` `Create a cohort` (about 2244-2266) and script (about 5689-5760) | Name, description, criteria box, Create Custom Cohort, Refresh List | Population comes from the Population / batch picker. "Build Code Query" is left out |
 | Existing cohorts | `index.html` `Existing Cohorts` and `activeCohortBar` (about 2267-2271) and script (about 5761-5850, 6989-7130) | Active cohort bar, table with patient count, activate, deactivate, rebind, delete | Text set with `textContent`. "Measures a cohort can feed" is left out (needs the catalog) |
 
+### Changes made when built (2026-12-17); these replace the table above where they differ
+- Every batch and every batch group of two or more has a full cohort, `<name>-cohort-full`. It cannot be edited or deleted.
+- Deleting a population deletes its cohorts, so there are no orphan cohorts and no rebind.
+- The criteria are a condition on the patients, or a `SELECT` that returns `patient_id`, over the views (not the raw tables). They are not affected by the V1-V5 method, so a cohort holds the same patients under each.
+- One cohort is active for the whole server (all users). While it is, its population wins over the picker. Creating a cohort activates it. Only administrators change cohorts.
+
 ## Analytics tab order (added 2026-12-17)
 Sections on the Analytics tab, top to bottom: **AI settings, Generate synthetic data, Population / batch, Create a cohort, Existing cohorts, Patient data explorer, Code enrichment (V3 / V5), Saved chats, Saved queries, Ask in plain English, Output.** Only the order changes; nothing inside a section changes. The two cohort sections take their place when they are built (task UI01 does the existing sections now; the cohort tasks insert theirs at the right spot).
 
@@ -101,3 +107,68 @@ Sections on the Analytics tab, top to bottom: **AI settings, Generate synthetic 
 
 ## Data rule
 Only consented, de-identified, ethically approved data, or synthetic data. The source app is a prototype, not for clinical use; the same applies here.
+
+## Analytics templates (added 2026-12-17)
+Choose a ready-made question, set its values from the loaded data, see the English question and the SQL change together, and run it. It is **added next to** Ask in plain English, which does not change. No AI model is used.
+
+Source: [docs/ANALYTICS_TEMPLATES_BLUEPRINT.md](docs/ANALYTICS_TEMPLATES_BLUEPRINT.md) ("blueprint"). This section says how to build it on the code as it is now; where the two differ, this section wins. It is new code, not a copy from the source repo.
+
+### What the code does today that shapes the design
+| Fact | Where | What the templates do |
+|---|---|---|
+| `rx`, `pr`, `im` have no `code_system`; V3 / V5 add the approved system only to `dx`, `ob` (and `al` JSON) | `custom-views.js` | Add `code_system` to `rx`, `pr`, `im` (from the record's JSON, or the approved code). `al` keeps reading its JSON coding |
+| Views carry no resource id; the same record imported into two batches of a group appears twice in every view except `p` | `custom-views.js` | Patient counts use `count(DISTINCT patient_id)`. Record-level counts and statistics first de-duplicate on `j->>'id'` + `patient_id` |
+| V1 / V2 refuse event dates | `sql-guard.js` | Each template declares its mode: V2, or V4 when a date is used. With enrichment, V3 / V5 |
+| Run takes SQL text only; drill-down runs its companion query without values | `routes-custom.js` | One shared run function that takes `values`, used by both routes |
+| Drill-down needs one top-level `SELECT` with a plain `count(...)` and a `patient_id` in its `FROM` | `sql-guard.js` | The compiler writes counts in that shape; statistics that cannot meet it say why drill-down is off |
+| Output offers Save query and copy on any run that has SQL; a saved `$1` query could never run again | `output.js`, `routes-saved.js` | Template runs keep the specification and values; no Save query on them (they are saved as templates instead) |
+| New tables are granted to `cio_readonly` by default | `readonly.js`, `db-readonly.sql` | `analytics_templates` goes into `PRIVATE_TABLES`, `FORBIDDEN`, `NOT_ALLOWED_TABLES` and `server.js` start-up before the lock |
+| The as-of date ignores immunization and claim dates | `custom-views.js` | Kept as it is; templates on those two say so in their limitations |
+| Lab ranges live in a table closed to the read-only role | `routes-ranges.js` | For abnormal results the server reads the ranges with the app connection and binds them as values |
+
+### Decisions
+- **System templates are code** (one JSON-like definition each, shipped with the app). The database table holds only a user's own saved templates. No run-history table.
+- **The browser sends a specification, never SQL.** The server validates it, compiles SQL plus values, checks it with `checkQuery`, and runs it on the read-only connection. The same request shape gives the preview.
+- **English and SQL come from one specification**, rendered on the server, so they cannot drift.
+- Values are always `$1`, `$2`, ... Identifiers and SQL fragments come only from the definitions.
+- Scope is the Analytics tab's one Population / batch picker (and the active cohort once cohorts exist). The specification records it.
+- Groups under 5 patients get a small-number warning (not hidden). Missing means unknown, never negative.
+- No new dependencies. Each new module has `--selftest`.
+
+### Files
+```
+tpl-spec.js       specification and parameter types, validation, canonical form, hash
+tpl-english.js    English question from a specification
+tpl-compile.js    specification -> { sql, values, mode, drilldown }
+tpl-catalog-*.js  template definitions, one file per group
+tpl-options.js    what the data has: capabilities and option lists
+routes-templates.js
+public/templates.js
+```
+
+### API
+| Method and path | Does |
+|---|---|
+| `GET /api/templates?batchId=` | Catalog with status per template: ready, partial, unavailable (with the reason) |
+| `GET /api/templates/:id` | Definition and parameter schema |
+| `GET /api/templates/options?type=&batchId=` | Allow-listed option lists (bounded, with patient counts) |
+| `POST /api/templates/preview` | `{ spec }` to `{ english, sql, values, warnings, errors }`. Runs nothing |
+| `POST /api/templates/run` | `{ spec, drilldown }`; same result shape as custom run, plus `english`, `spec`, `values`, `spec_hash` |
+| `GET/POST/PUT/DELETE /api/my-templates` | A user's own saved templates |
+
+### Templates and where they are built
+| Blueprint no. | Template | Task |
+|---|---|---|
+| 1, 2, 3, 4 | Patient count, gender, age, age band by gender | T02b, T04a |
+| 5, 6, 7 | Diagnosis frequency, one diagnosis, two diagnoses | T04b |
+| 9, 10, 11 | Test frequency, value distribution, mean / median by group | T04c |
+| 13, 14 | Test trend, tests per patient (V4) | T04d |
+| 15, 16, 19 | Medication, procedure, immunization frequency | T06a |
+| 17, 18, 20 | Encounters by type, time since last encounter, allergies | T06b |
+| 8, 25 | Co-occurring diagnoses, cohort A vs B | T06c |
+| 21, 22 | Payer distribution, claims (V2 / V4 only) | T06d |
+| 23, 24 | Missingness, date coverage and resource counts | T06e |
+| 12 | Abnormal results using the Reference ranges tab | T06f |
+
+### Not in this round
+Lego block builder, sharing, template import / export, AI authoring, charts beyond the Output bar chart, new clinical tables, importer changes.
