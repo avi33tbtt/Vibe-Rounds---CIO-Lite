@@ -62,7 +62,7 @@ function validate(input, definition) {
       display: absent(v.display) ? null : text(v.display, path + '.display', 500)
     };
     if (!absent(v.version)) out.version = text(v.version, path + '.version', 100);
-    if (!absent(v.origin)) out.origin = oneOf(v.origin, ['source', 'enriched'], path + '.origin');
+    if (!absent(v.origin)) out.origin = oneOf(v.origin, ['source', 'enriched', 'finding'], path + '.origin');
     return out;
   }
   const conceptKey = c => JSON.stringify([c.domain, c.system, c.code]);

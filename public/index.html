@@ -344,8 +344,8 @@
     <details class="card" id="cxPanel">
       <summary>Context suggestions (AI)</summary>
       <p class="an-muted">Pick a diagnosis. The AI model set in AI settings suggests related data to look at (elements) and ordered analyses (pathways). It receives the diagnosis and the list of built-in templates, no patient data and no counts.</p>
-      <input type="search" id="cxSearch" class="tp-search" maxlength="100" placeholder="Search diagnoses by name or code…" aria-label="Search diagnoses">
-      <div class="form-grid cx-pick"><label>Diagnosis<select id="cxDx"></select></label></div>
+      <input type="search" id="cxSearch" class="tp-search" maxlength="100" placeholder="Search or type a condition or finding, e.g. fever" aria-label="Search conditions and findings">
+      <div class="form-grid cx-pick"><label>Condition or finding<select id="cxDx"></select></label></div>
       <p id="cxCount" class="an-muted" role="status"></p>
       <div class="btn-row"><button type="button" id="cxSuggest" class="btn-primary" disabled>Suggest elements and pathways</button></div>
       <label class="pe-check"><input type="checkbox" id="cxDrill"> Drill down: also list the case IDs behind each group count</label>

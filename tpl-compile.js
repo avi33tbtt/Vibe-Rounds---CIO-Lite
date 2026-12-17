@@ -47,7 +47,12 @@ function compile(input, definition, options = {}) {
   // A population by diagnosis (cohort_type 'diagnosis'): patients with a recorded diagnosis of this code and system, at any
   // time. Code and system are bound values; a missing system matches a missing system. It narrows `pop`, so every template
   // (counts, shares, results) reads the same patients. The active cohort still applies: the views are already scoped to it.
-  if (pop.concept) {
+  if (pop.concept && pop.concept.origin === 'finding') {
+    // a finding recorded as an observation: its coded value, or its own code
+    const code = bind(pop.concept.code), system = bind(pop.concept.system === undefined ? null : pop.concept.system);
+    where.push(`p.patient_id IN (SELECT patient_id FROM ob WHERE (j->'valueCodeableConcept'->'coding'->0->>'code' = ${code}::text AND j->'valueCodeableConcept'->'coding'->0->>'system' IS NOT DISTINCT FROM ${system}::text) OR (btrim(code) = ${code}::text AND code_system IS NOT DISTINCT FROM ${system}::text))`);
+    warnings.push('The population is the patients with a recorded finding of ' + (pop.concept.display || 'code ' + pop.concept.code) + ' in their observations, at any time.');
+  } else if (pop.concept) {
     where.push(`p.patient_id IN (SELECT patient_id FROM dx WHERE btrim(code) = ${bind(pop.concept.code)}::text AND code_system IS NOT DISTINCT FROM ${bind(pop.concept.system === undefined ? null : pop.concept.system)}::text)`);
     warnings.push('The population is the patients with a recorded diagnosis of ' + (pop.concept.display || 'code ' + pop.concept.code) + ' at any time. Related codes are not included.');
   }

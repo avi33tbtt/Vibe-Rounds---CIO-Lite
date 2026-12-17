@@ -58,10 +58,12 @@ Developers: each `tpl-*.js` and routes module has `node <file> --selftest`; `tes
 
 ## Context suggestions (AI)
 
-On the **Analytics** tab, open **Context suggestions**, search for a diagnosis in your data and press **Suggest elements and pathways**. It uses the AI provider under **AI settings**.
+On the **Analytics** tab, open **Context suggestions**, search for a condition or finding (diagnoses, and coded findings recorded as observations; or type any term, such as fever, whose runs then cover all patients) and press **Suggest elements and pathways**. It uses the AI provider under **AI settings**.
 
 - **Elements** are data to look at around the diagnosis (tests, other conditions, medications, procedures, vaccines), each with a FHIR resource and a standard code (LOINC, SNOMED CT, RxNorm or CVX).
 - **Pathways** are ordered sets of built-in analytics templates, with their timing. A timing rule is marked **applied** only when the template has a setting for it; otherwise it is shown as text and **not applied**.
+
+The model is asked in the background (the page checks every few seconds), so a slow model no longer ends in HTTP 502.
 
 Each card says **Ready**, **Partial** or **Not in this data**, with the reason. **Run element** or **Run pathway** adds the results to **Output** (tick **Drill down** first to list case IDs too). No AI model is used to run them, and a step that cannot run does not stop the others.
 

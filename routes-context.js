@@ -17,6 +17,7 @@
 // batchId. Suggestions are not stored.
 //
 // Self-test: node routes-context.js --selftest
+const crypto = require('crypto');
 const llm = require('./llm');
 const cohorts = require('./cohort-store');
 const C = require('./context');
@@ -26,7 +27,22 @@ const { buildScope } = require('./custom-views');
 const { verifyReadOnly } = require('./readonly');
 const { load: loadRanges } = require('./routes-ranges');
 
-const TRIES = 3, TOKENS = 4000, LIST_LIMIT = 200;
+const TRIES = 3, TOKENS = 8000, LIST_LIMIT = 200, MODEL_MS = 150000, JOB_KEEP_MS = 15 * 60000, MAX_JOBS = 20;
+const SNOMED = 'http://snomed.info/sct';
+// Coded findings recorded as observations: a coded value (valueCodeableConcept), else an observation whose own code is SNOMED CT
+const FINDINGS = `f AS (SELECT patient_id,
+    coalesce(j->'valueCodeableConcept'->'coding'->0->>'code', CASE WHEN code_system = '${SNOMED}' THEN btrim(code) END) AS code,
+    CASE WHEN j->'valueCodeableConcept'->'coding'->0->>'code' IS NOT NULL THEN j->'valueCodeableConcept'->'coding'->0->>'system' ELSE code_system END AS system,
+    CASE WHEN j->'valueCodeableConcept'->'coding'->0->>'code' IS NOT NULL THEN j->'valueCodeableConcept'->'coding'->0->>'display' ELSE j->'code'->'coding'->0->>'display' END AS name
+  FROM ob WHERE j->'valueCodeableConcept'->'coding'->0->>'code' IS NOT NULL OR (code_system = '${SNOMED}' AND value IS NULL))`;
+
+async function listFindings(db, batchId, q, cohort) {
+  const scope = await buildScope(db, batchId, null, cohort);
+  const search = String(q || '').trim().slice(0, 100), like = '%' + search.replace(/[\\%_]/g, c => '\\' + c) + '%';
+  return (await db.query(`${scope.with}, ${FINDINGS}
+SELECT system, code, mode() WITHIN GROUP (ORDER BY name) AS display, count(DISTINCT patient_id)::int AS patients FROM f
+WHERE code IS NOT NULL AND (code ILIKE $1 OR coalesce(name, '') ILIKE $1) GROUP BY 1, 2 ORDER BY 4 DESC, 2 LIMIT ${LIST_LIMIT}`, [like])).rows.map(x => ({ ...x, kind: 'finding' }));
+}
 const HOPELESS = /Unauthorized|Forbidden|Payment required|Model not found|Rate limited/;
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
 
@@ -49,7 +65,14 @@ async function readOnly(getPool, work) {
 
 // The picked diagnosis as the data has it: patients, and the most common name of the code
 async function findDiagnosis(db, batchId, dx, cohort) {
+  if (dx.typed) return { ...dx, patients: 0 };   // a term the person typed: it names no record
   const scope = await buildScope(db, batchId, null, cohort);
+  if (dx.kind === 'finding') {
+    const f = (await db.query(`${scope.with}, ${FINDINGS}
+SELECT count(DISTINCT patient_id)::int AS patients, mode() WITHIN GROUP (ORDER BY name) AS display FROM f WHERE code = $1 AND system IS NOT DISTINCT FROM $2::text`, [dx.code, dx.system])).rows[0];
+    if (!f || !f.patients) throw bad('No patient in this data has that finding.', 404);
+    return { system: dx.system, code: dx.code, kind: 'finding', display: f.display || null, patients: f.patients };
+  }
   const r = (await db.query(`${scope.with}
 SELECT count(DISTINCT patient_id)::int AS patients, mode() WITHIN GROUP (ORDER BY coalesce(j->'code'->'coding'->0->>'display', j->'code'->>'text')) AS display
 FROM dx WHERE ${SAME(1)}`, [dx.code, dx.system])).rows[0];
@@ -67,7 +90,10 @@ function lookup(db, scope, dx) {
     const read = async () => {
       if (!V) return null;
       const obs = concept.domain === 'observation';
-      const dxp = `dxp AS (SELECT patient_id FROM dx WHERE ${SAME(1)})`;
+      // the patients the suggestion is about; a typed term covers everyone ($1 and $2 are then both null)
+      const dxp = dx.typed ? 'dxp AS (SELECT patient_id FROM p WHERE coalesce($1::text, $2::text) IS NULL)'
+        : dx.kind === 'finding' ? `${FINDINGS}, dxp AS (SELECT patient_id FROM f WHERE code = $1::text AND system IS NOT DISTINCT FROM $2::text)`
+        : `dxp AS (SELECT patient_id FROM dx WHERE ${SAME(1)})`;
       const values = [dx.code, dx.system, concept.code, concept.system];
       const r = (await db.query(`${scope.with}, ${dxp}
 SELECT count(DISTINCT patient_id)::int AS patients, count(DISTINCT patient_id) FILTER (WHERE patient_id IN (SELECT patient_id FROM dxp))::int AS together,
@@ -221,7 +247,10 @@ async function fillUnits(db, { batchId, cohort, dx, plan, defs }) {
 function register(app, getPool, appPool, opts = {}) {
   const deps = {
     cohort: () => cohorts.active(), ranges: () => loadRanges(appPool),
-    list: (batchId, q, cohort) => readOnly(getPool, db => options.concepts(db, batchId, 'diagnosis-concepts', { q, limit: LIST_LIMIT }, cohort)),
+    list: (batchId, q, cohort) => readOnly(getPool, async db => {
+      const c = await options.concepts(db, batchId, 'diagnosis-concepts', { q, limit: LIST_LIMIT }, cohort);
+      return { items: [...c.items, ...(await listFindings(db, batchId, q, cohort))], truncated: c.truncated };
+    }),
     find: (batchId, dx, cohort) => readOnly(getPool, db => findDiagnosis(db, batchId, dx, cohort)),
     check: args => readOnly(getPool, db => addStatus(db, args)),
     units: args => readOnly(getPool, db => fillUnits(db, args)),
@@ -242,6 +271,16 @@ function register(app, getPool, appPool, opts = {}) {
     return { diagnoses: r.items, truncated: r.truncated };
   });
 
+  // The model can take minutes, longer than a hosting proxy holds a request open (it then answers 502). So the request
+  // only starts a job, and the page asks for the result. Jobs are in memory: a restart loses them.
+  const jobs = new Map();
+  route('get', '/api/ai/context/suggest/:id', 'Context suggestions', async req => {
+    const job = jobs.get(req.params.id);
+    if (!job) throw bad('That request is no longer held (the server may have restarted): ask again.', 404);
+    if (job.error) throw bad(job.error, job.status);
+    return job.result ? { done: true, ...job.result } : { done: false };
+  });
+
   route('post', '/api/ai/context/suggest', 'Context suggestions', async req => {
     const body = req.body || {}, picked = C.cleanDiagnosis(body);
     const cfg = llm.getConfig();
@@ -253,11 +292,16 @@ function register(app, getPool, appPool, opts = {}) {
     const defs = T.DEFINITIONS;
     const preview = spec => T.preview({ ...spec, scope: { batch_id: batchId || null } }, cohort, ranges);
     const messages = C.buildMessages(dx, C.catalogForModel(defs));
+    for (const [id, j] of jobs) if (Date.now() - j.at > JOB_KEEP_MS) jobs.delete(id);
+    if (jobs.size >= MAX_JOBS) throw bad('Too many suggestion requests are waiting: try again in a few minutes.', 429);
+    const id = crypto.randomUUID(), job = { at: Date.now() };
+    jobs.set(id, job);
+    const work = async () => {
     let reply = null, last = null;
     for (let i = 0; i < TRIES && !reply; i++) {
       try {
         // json mode is asked for first; some models answer with nothing under it, so later tries go without
-        const text = await llm.request(cfg, messages, { fetchImpl: opts.fetch, timeoutMs: opts.timeoutMs || 90000, temperature: 0.2, json: i === 0, maxTokens: TOKENS });
+        const text = await llm.request(cfg, messages, { fetchImpl: opts.fetch, timeoutMs: opts.timeoutMs || MODEL_MS, temperature: 0.2, json: i === 0, maxTokens: TOKENS });
         reply = C.cleanReply(text, { dx, defs, preview });
       } catch (e) {
         if (!e.status || (e.status !== 502 && e.status !== 400) || HOPELESS.test(e.message)) throw e;
@@ -268,6 +312,12 @@ function register(app, getPool, appPool, opts = {}) {
     const out = await deps.check({ batchId, cohort, dx, reply, defs, preview });
     return { ai_generated: true, diagnosis: dx, ...out, droppedCount: out.dropped.length,
       cohort: cohort ? { id: String(cohort.id), name: cohort.name } : null, model: cfg.model, provider: llm.labelOf(cfg) };
+    };
+    work().then(result => { job.result = result; }, e => {
+      console.error('Context suggestions failed:', e.status ? e.message.slice(0, 120) : (e.code || 'error'));
+      job.status = e.status || 500; job.error = e.status ? e.message : 'Context suggestions failed';
+    });
+    return { jobId: id };
   });
 
   // No model is involved here
@@ -320,7 +370,15 @@ async function selftest() {
     check: async ({ reply }) => reply
   } });
   const send = async (path, req) => { const o = { status: 200 }; await routes[path](req, { set() {}, json: j => { o.body = j; }, status(n) { o.status = n; return this; } }); return o; };
-  const suggest = body => send('/api/ai/context/suggest', { body });
+  const suggest = async body => {
+    const start = await send('/api/ai/context/suggest', { body });
+    if (!start.body.jobId) return start;
+    for (;;) {
+      const r = await send('/api/ai/context/suggest/:id', { params: { id: start.body.jobId } });
+      if (r.status !== 200 || r.body.done) return r;
+      await new Promise(ok => setImmediate(ok));
+    }
+  };
   assert.deepStrictEqual((await send('/api/context/diagnoses', { query: {} })).body.diagnoses, [{ code: '1' }]);
   llm.getConfig = () => ({ provider: 'openrouter', apiKey: '', model: '' });
   assert.strictEqual((await suggest({ code: '44054006' })).status, 400);

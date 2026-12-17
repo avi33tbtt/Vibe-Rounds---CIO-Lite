@@ -76,10 +76,12 @@ const ELEMENT_RUNS = {
   Procedure: ['procedure-frequency'],
   Immunization: ['immunization-frequency']
 };
-const dxConcept = dx => ({ domain: 'diagnosis', system: dx.system || null, code: dx.code, ...(dx.display ? { display: dx.display } : {}) });
+const dxConcept = dx => ({ domain: 'diagnosis', system: dx.system || null, code: dx.code, ...(dx.display ? { display: dx.display } : {}), ...(dx.kind === 'finding' ? { origin: 'finding' } : {}) });
 // -> [{ template_id, parameters, population }] for one element (unit: the unit to use for a test, when known)
 function elementSpecs(dx, element, unit) {
   const c = { domain: RESOURCES[element.resource].domain, system: element.system, code: element.code, ...(element.display ? { display: element.display } : {}) };
+  // a typed term names no record: the analyses cover all patients, and a condition is counted on its own
+  if (dx.typed && element.resource === 'Condition') return [{ template_id: 'patients-with-diagnosis', parameters: { diagnosis: c }, population: 'all' }];
   return (ELEMENT_RUNS[element.resource] || []).map(template_id => {
     if (element.resource === 'Observation') return { template_id, parameters: { measure: c, ...(unit ? { unit } : {}) }, population: 'diagnosis' };
     if (element.resource === 'Condition') return { template_id, parameters: { diagnosis_a: dxConcept(dx), diagnosis_b: c }, population: 'all' };
@@ -87,17 +89,22 @@ function elementSpecs(dx, element, unit) {
   });
 }
 const specFor = (dx, step, def, scope) => ({ spec_version: '1.0', template_id: def.id, template_version: def.version, parameters: step.parameters, scope: scope || {},
-  population: step.population === 'all' ? { cohort_type: 'all' } : { cohort_type: 'diagnosis', concept: dxConcept(dx) } });
+  population: step.population === 'all' || dx.typed ? { cohort_type: 'all' } : { cohort_type: 'diagnosis', concept: dxConcept(dx) } });
 
 // ---- the diagnosis the person picked ------------------------------------------------------------------------------
 // It comes from the data (the diagnosis list), so any system is allowed; it is checked as text only.
 function cleanDiagnosis(b) {
   if (!isPlain(b)) throw bad('Choose a diagnosis.');
+  if (b.typed) {   // a condition or finding the person typed, not taken from the data: a name only
+    const name = clip(b.display, 100);
+    if (!name) throw bad('Type a condition or finding.');
+    return { system: null, code: null, display: name, typed: true };
+  }
   const code = typeof b.code === 'string' ? b.code.trim() : '';
   if (!code || code.length > 100 || /[\u0000-\u001f]/.test(code)) throw bad('The diagnosis code is not valid.');
   const system = b.system === null || b.system === undefined || b.system === '' ? null : typeof b.system === 'string' && b.system.length <= 300 && !/[\u0000-\u001f]/.test(b.system) ? b.system.trim() : false;
   if (system === false) throw bad('The diagnosis code system is not valid.');
-  return { system, code, display: clip(b.display, 200) || null };
+  return { system, code, display: clip(b.display, 200) || null, ...(b.kind === 'finding' ? { kind: 'finding' } : {}) };
 }
 
 // ---- the prompt ---------------------------------------------------------------------------------------------------
@@ -120,7 +127,7 @@ function buildMessages(dx, catalog) {
     'temporal is one of {"kind":"recurring","every":{"value":n,"unit":"hour|day|week|month|year"}}, {"kind":"within","value":n,"unit":"day|week|month|year"} (a look-back period, counted back from the date of the data) or {"kind":"after_diagnosis","value":n,"unit":"hour|day|week|month|year"}. Leave it out when the step has no timing.',
     'Reply with ONE JSON object and nothing else: {"elements": [...], "pathways": [...]}.'
   ].join('\n');
-  const user = 'Diagnosis (data): ' + JSON.stringify({ system: dx.system, code: dx.code, name: dx.display }) + '\nTemplate catalog (data): ' + JSON.stringify(catalog);
+  const user = 'Diagnosis, condition or finding (data): ' + JSON.stringify(dx.typed ? { name: dx.display } : { system: dx.system, code: dx.code, name: dx.display }) + '\nTemplate catalog (data): ' + JSON.stringify(catalog);
   return [{ role: 'system', content: system }, { role: 'user', content: user }];
 }
 

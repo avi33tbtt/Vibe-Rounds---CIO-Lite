@@ -23,7 +23,7 @@
   }
 
   function buttons() {
-    $('cxSuggest').disabled = busy || !diagnoses.length;
+    $('cxSuggest').disabled = busy || !$('cxDx').value;
     $('cxResults').querySelectorAll('button').forEach(b => { b.disabled = busy; });
   }
 
@@ -31,12 +31,14 @@
     const mine = ++listing, keep = $('cxDx').value;
     loaded = true;
     try {
-      const d = await api('/api/context/diagnoses?batchId=' + encodeURIComponent(batch()) + '&q=' + encodeURIComponent($('cxSearch').value.trim()));
+      const typed = $('cxSearch').value.trim();
+      const d = await api('/api/context/diagnoses?batchId=' + encodeURIComponent(batch()) + '&q=' + encodeURIComponent(typed));
       if (mine !== listing) return;
       diagnoses = d.diagnoses;
-      $('cxDx').replaceChildren(...diagnoses.map(x => new Option((x.display || x.code) + ' (' + x.code + ') · ' + plural(x.patients, 'patient'), JSON.stringify([x.system, x.code]))));
+      $('cxDx').replaceChildren(...diagnoses.map(x => new Option((x.display || x.code) + ' (' + x.code + ') · ' + (x.kind ? 'finding · ' : '') + plural(x.patients, 'patient'), JSON.stringify({ system: x.system, code: x.code, kind: x.kind }))),
+        ...(typed ? [new Option('Ask about “' + typed + '” (typed, not from your data)', JSON.stringify({ typed: true, display: typed }))] : []));
       if ([...$('cxDx').options].some(o => o.value === keep)) $('cxDx').value = keep;
-      $('cxCount').textContent = !diagnoses.length ? 'No diagnosis found.' : d.truncated ? 'Showing the ' + diagnoses.length + ' most common: search to find others.' : diagnoses.length + (diagnoses.length === 1 ? ' diagnosis.' : ' diagnoses.');
+      $('cxCount').textContent = !diagnoses.length ? (typed ? 'Not found in your data: you can still ask about what you typed.' : 'Nothing found.') : d.truncated ? 'Showing the ' + diagnoses.length + ' most common: search to find others.' : diagnoses.length + ' conditions and findings.';
     } catch (e) {
       if (mine !== listing) return;
       diagnoses = []; loaded = false;
@@ -91,7 +93,7 @@
 
   function draw(d) {
     const parts = [el('p', 'AI-suggested by ' + d.provider + ' ' + d.model + ', codes not verified against a terminology server. For ' +
-      (d.diagnosis.display || d.diagnosis.code) + ' · ' + plural(d.diagnosis.patients, 'patient') + (d.cohort ? ' · cohort ' + d.cohort.name : '') + '.', 'an-muted')];
+      (d.diagnosis.display || d.diagnosis.code) + ' · ' + (d.diagnosis.typed ? 'typed term, not matched to your data: runs cover all patients' : plural(d.diagnosis.patients, 'patient')) + (d.cohort ? ' · cohort ' + d.cohort.name : '') + '.', 'an-muted')];
     parts.push(el('h4', 'Elements'), ...(d.elements.length ? d.elements.map(elementCard) : [el('p', 'No usable element was suggested.', 'an-muted')]));
     parts.push(el('h4', 'Pathways'), ...(d.pathways.length ? d.pathways.map(pathwayCard) : [el('p', 'No usable pathway was suggested.', 'an-muted')]));
     if (d.droppedCount) {
@@ -105,13 +107,21 @@
 
   async function suggest() {
     if (busy || !$('cxDx').value) return;
-    const [system, code] = JSON.parse($('cxDx').value);
+    const picked = JSON.parse($('cxDx').value);
     clear();
     const mine = version;
     busy = true; buttons(); say('info', 'Asking the model (this can take a minute)…');
     try {
-      const d = await api('/api/ai/context/suggest', { system, code, batchId: batch() });
-      if (mine === version) { dx = { system: d.diagnosis.system, code: d.diagnosis.code }; draw(d); say('success', 'Choose an element or a pathway to run.'); }
+      let d = await api('/api/ai/context/suggest', { ...picked, batchId: batch() });
+      const id = d.jobId;
+      for (let waited = 0; !d.done; waited += 3) {
+        if (mine !== version) break;
+        if (waited > 600) throw new Error('No answer after 10 minutes: try a faster model in AI settings.');
+        await new Promise(r => setTimeout(r, 3000));
+        say('info', 'Asking the model… ' + (waited + 3) + ' s');
+        d = await api('/api/ai/context/suggest/' + encodeURIComponent(id));
+      }
+      if (mine === version) { const x = d.diagnosis; dx = { system: x.system, code: x.code, kind: x.kind, typed: x.typed, display: x.display }; draw(d); say('success', 'Choose an element or a pathway to run.'); }
     } catch (e) { if (mine === version) say('error', e.message); }
     busy = false; buttons();
   }
