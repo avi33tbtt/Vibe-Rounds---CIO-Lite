@@ -348,6 +348,85 @@ function applyUncoded(entries, rng2, mode) {
   return info;
 }
 
+// ---------------------------------------------------------------------------------------------
+// Calendar patterns (option `patterns`, off by default), so that hour, weekday, season and duration charts have a shape to
+// show. A post-processing pass with its own random streams (rng2(patient id + ':pat...')), so with `patterns` off the bundle
+// is identical to before.
+//   times      records sharing one timestamp (a visit and its labs) move together: clinic work to weekdays (a few Saturdays),
+//              mostly 08:00-17:59 with a morning peak; emergency visits keep their day and lean to the evening.
+//              Admissions, and everything recorded during a stay, are not moved.
+//   durations  clinic visits last 10-60 minutes, emergency visits 1-14 hours
+//   winter     extra emergency visits in December-February, some with a pneumonia diagnosis (ids end in -pat-<n>)
+// Times are written as UTC. All shapes and rates are the generator's own inventions, not observed data.
+// ---------------------------------------------------------------------------------------------
+const PAT = { saturday: 0.1, winterVisit: 0.1, winterPneumonia: 0.15 };
+const CLINIC_HOURS = [[8, 0.09], [9, 0.16], [10, 0.17], [11, 0.14], [12, 0.06], [13, 0.09], [14, 0.11], [15, 0.09], [16, 0.06], [17, 0.03]];
+const ED_HOURS = [2, 2, 1, 1, 1, 1, 2, 3, 4, 5, 6, 6, 6, 6, 5, 5, 6, 7, 8, 8, 8, 6, 4, 3];   // weight of each hour of the day
+const TIME_FIELDS = ['effectiveDateTime', 'onsetDateTime', 'recordedDate', 'performedDateTime', 'occurrenceDateTime'];
+function addPatterns(entries, rng2, { end, years, stats }) {
+  const iso = ms => new Date(ms).toISOString().replace(/\.\d+Z$/, 'Z');
+  const patientOf = x => { const p = x.subject || x.patient; return p && p.reference ? p.reference.slice(8) : ''; };
+  const weighted = (roll, list) => { let x = roll * list.reduce((t, [, w]) => t + w, 0); for (const [v, w] of list) { x -= w; if (x < 0) return v; } return list[list.length - 1][0]; };
+  const edHour = roll => weighted(roll, ED_HOURS.map((w, h) => [h, w]));
+  const stays = {};
+  for (const { resource: x } of entries) if (x.resourceType === 'Encounter' && x.class && x.class.code === 'IMP') (stays[patientOf(x)] = stays[patientOf(x)] || []).push([Date.parse(x.period.start), Date.parse(x.period.end)]);
+  const inStay = (pid, t) => (stays[pid] || []).some(([a, b]) => t >= a && t <= b);
+
+  const groups = new Map();   // patient + original time -> the records to move together
+  for (const { resource: x } of entries) {
+    const pid = patientOf(x), at = (x.period && x.period.start) || TIME_FIELDS.map(k => x[k]).find(Boolean);
+    if (!pid || !at || inStay(pid, Date.parse(at))) continue;
+    const key = pid + '|' + at;
+    (groups.get(key) || groups.set(key, []).get(key)).push(x);
+  }
+  const n = { times_moved: 0, weekend_moved: 0, winter_visits: 0, winter_pneumonia: 0 };
+  for (const [key, list] of groups) {
+    const [pid, at] = key.split('|'), r = rng2(pid + ':pat:' + at), old = Date.parse(at);
+    const emergency = list.some(x => x.resourceType === 'Encounter' && x.class && x.class.code === 'EMER');
+    let day = Math.floor(old / DAY) * DAY;
+    const weekday = new Date(day).getUTCDay(), saturday = r() < PAT.saturday, hourRoll = r(), minute = Math.floor(r() * 60), length = r();
+    // Saturday goes back to Friday and Sunday on to Monday, so the order of two records never swaps
+    if (!emergency && weekday === 0) day += DAY;
+    else if (!emergency && weekday === 6 && !saturday) day -= DAY;
+    const hour = emergency ? edHour(hourRoll) : weighted(hourRoll, CLINIC_HOURS);
+    let to = day + hour * 3600000 + minute * 60000;
+    if (to >= end) to = old;
+    else if (day !== Math.floor(old / DAY) * DAY) n.weekend_moved++;
+    const stamp = iso(to);
+    for (const x of list) {
+      for (const k of TIME_FIELDS) if (x[k] === at) x[k] = stamp;
+      if (x.period && x.period.start === at) {
+        const minutes = emergency ? 60 + Math.floor(length * length * 780) : 10 + Math.floor(length * length * 50);
+        x.period = { start: stamp, end: iso(to + minutes * 60000) };
+      }
+    }
+    n.times_moved++;
+  }
+
+  const added = [], d = T.CONDITIONS.pneumonia;
+  for (const { resource: p } of entries.filter(e => e.resource.resourceType === 'Patient')) {
+    const r = rng2(p.id + ':pat-winter'), born = Date.parse(p.birthDate), died = p.deceasedDateTime ? Date.parse(p.deceasedDateTime) : end;
+    let seq = 0;
+    for (let y = new Date(end).getUTCFullYear() - years; y <= new Date(end).getUTCFullYear(); y++) {
+      const visit = r(), when = r(), hourRoll = r(), illness = r(), minute = Math.floor(r() * 60);
+      // December of year y to the end of February
+      const at = Math.floor((Date.UTC(y, 11, 1) + when * 89 * DAY) / DAY) * DAY + edHour(hourRoll) * 3600000 + minute * 60000;
+      if (visit >= PAT.winterVisit || !(at > born + 30 * DAY && at >= end - years * YEAR && at < Math.min(end, died))) continue;
+      const push = res => added.push({ fullUrl: `urn:uuid:${res.id}`, resource: res });
+      const ref = { reference: 'Patient/' + p.id }, sick = illness < PAT.winterPneumonia, reason = sick ? 'Pneumonia' : illness < 0.6 ? 'Cough' : 'Fever';
+      const div = txt => ({ status: 'generated', div: `<div xmlns="http://www.w3.org/1999/xhtml">${esc(txt)}</div>` });
+      push({ resourceType: 'Encounter', id: `${p.id}-pat-${++seq}`, status: 'finished', class: { system: 'http://terminology.hl7.org/CodeSystem/v3-ActCode', code: 'EMER', display: 'emergency' }, type: [{ text: 'Emergency department visit' }], subject: ref, period: { start: iso(at), end: iso(at + (60 + Math.floor(when * 420)) * 60000) }, reasonCode: [{ text: reason }], text: div(`Emergency room visit: ${reason}.`) });
+      stats.encounters++; n.winter_visits++;
+      if (sick) {
+        push({ resourceType: 'Condition', id: `${p.id}-pat-${++seq}`, clinicalStatus: { coding: [{ system: 'http://terminology.hl7.org/CodeSystem/condition-clinical', code: 'active' }] }, code: { coding: [{ system: SNOMED, code: d.code, display: d.display }], text: d.display }, subject: ref, onsetDateTime: iso(at), recordedDate: iso(at), text: div(d.display) });
+        stats.conditions++; n.winter_pneumonia++;
+      }
+    }
+  }
+  for (const e of added) entries.push(e);
+  return n;
+}
+
 // term list of a medication code in the demo dictionary (for the occasional "<term> daily" wording)
 const MED_TERMS = Object.fromEntries(Object.values(T.MEDICATIONS).map(d => [d.code, d.terms || []]));
 
@@ -712,6 +791,10 @@ function generateBundle(opts = {}) {
   const inpatient = o.inpatient === true || /^(1|true|on|yes)$/i.test(String(o.inpatient));
   const inpatientInfo = inpatient ? addInpatientDetail(entries, rng2, { end, seed: o.seed, stats }) : null;
 
+  // Calendar patterns (off by default): after the passes that add records, before claims are noted, so claims match the visits.
+  const patterns = o.patterns === true || /^(1|true|on|yes)$/i.test(String(o.patterns));
+  const patternsInfo = patterns ? addPatterns(entries, rng2, { end, years: o.years, stats }) : null;
+
   // Insurance and claims (off by default, synthetic-insurance.js): the clinical facts are noted here, before messy and uncoded, and the
   // resources are appended after them, so neither pass changes and the money does not depend on them.
   const insurance = o.insurance === true || /^(1|true|on|yes)$/i.test(String(o.insurance));
@@ -730,8 +813,40 @@ function generateBundle(opts = {}) {
 
   return {
     bundle: { resourceType: 'Bundle', type: 'collection', meta: { tag: [{ code: 'synthetic', display: 'Synthetic data - not real patients' }] }, entry: entries },
-    summary: { ...stats, ...(o.size ? { slice: { from, to: last, count: o.count } } : {}), resources: entries.length, seed: o.seed, years: o.years, endDate: isoDate(end), ...(enrich ? { enrich: enrichInfo } : {}), ...(inpatient ? { inpatient: inpatientInfo } : {}), ...(messy ? { messy: messyInfo } : {}), ...(uncodedInfo ? { uncoded: uncodedInfo } : {}), ...(insuranceInfo ? { insurance: insuranceInfo } : {}) },
+    summary: { ...stats, ...(o.size ? { slice: { from, to: last, count: o.count } } : {}), resources: entries.length, seed: o.seed, years: o.years, endDate: isoDate(end), ...(enrich ? { enrich: enrichInfo } : {}), ...(inpatient ? { inpatient: inpatientInfo } : {}), ...(patterns ? { patterns: patternsInfo } : {}), ...(messy ? { messy: messyInfo } : {}), ...(uncodedInfo ? { uncoded: uncodedInfo } : {}), ...(insuranceInfo ? { insurance: insuranceInfo } : {}) },
   };
 }
 
 module.exports = { generateBundle };
+
+// Self-test: node synthetic.js --selftest
+if (require.main === module && process.argv.includes('--selftest')) {
+  const assert = require('assert');
+  const base = { count: 150, seed: 7, endDate: '2026-12-17' };
+  const make = o => generateBundle({ ...base, ...o });
+  const plain = make({}), made = make({ patterns: true });
+  assert.strictEqual(JSON.stringify(make({ patterns: false })), JSON.stringify(plain), 'off changes nothing');
+  assert.strictEqual(JSON.stringify(make({ patterns: true })), JSON.stringify(made), 'same seed, same bundle');
+  const of = (b, type) => b.bundle.entry.map(e => e.resource).filter(r => r.resourceType === type);
+  const visits = (b, cls) => of(b, 'Encounter').filter(e => e.class.code === cls);
+  const share = (list, test) => list.filter(test).length / list.length;
+  const at = e => new Date(e.period.start), minutes = e => (Date.parse(e.period.end) - Date.parse(e.period.start)) / 60000;
+  const clinic = visits(made, 'AMB'), ed = visits(made, 'EMER');
+  assert.ok(share(clinic, e => at(e).getUTCHours() >= 8 && at(e).getUTCHours() < 18) > 0.99);
+  assert.ok(share(clinic, e => at(e).getUTCDay() === 0) === 0 && share(clinic, e => at(e).getUTCDay() === 6) < 0.05);
+  assert.ok(new Set(clinic.map(minutes)).size > 20 && clinic.every(e => minutes(e) >= 10 && minutes(e) <= 60));
+  assert.ok(share(ed, e => [11, 0, 1].includes(at(e).getUTCMonth())) > share(visits(plain, 'EMER'), e => [11, 0, 1].includes(at(e).getUTCMonth())) + 0.05);
+  assert.deepStrictEqual(visits(made, 'IMP'), visits(plain, 'IMP'), 'stays are not moved');
+  // a visit's labs stay at the visit's time
+  const times = new Set(of(made, 'Encounter').map(e => e.subject.reference + e.period.start));
+  const tied = b => { const t = new Set(of(b, 'Encounter').map(e => e.subject.reference + e.period.start)); return of(b, 'Observation').filter(o => t.has(o.subject.reference + o.effectiveDateTime)).length; };
+  assert.ok(times.size && tied(made) >= tied(plain));
+  assert.ok(of(made, 'Observation').every(o => o.effectiveDateTime < '2026-12-18'));
+  const ids = made.bundle.entry.map(e => e.resource.id);
+  assert.strictEqual(new Set(ids).size, ids.length, 'ids are unique');
+  // a slice gives the same patients as one whole run
+  const slice = make({ patterns: true, from: 101, size: 50 });
+  const whole = new Map(made.bundle.entry.map(e => [e.resource.id, JSON.stringify(e.resource)]));
+  assert.ok(slice.bundle.entry.every(e => whole.get(e.resource.id) === JSON.stringify(e.resource)));
+  console.log('synthetic.js self-test passed');
+}

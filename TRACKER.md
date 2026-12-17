@@ -94,7 +94,6 @@ Read that section first; open [the blueprint](docs/VISUALIZATION_TEMPLATES_BLUEP
 **Foundation**
 
 **Test data** (see PLAN.md "Synthetic data for testing the charts")
-- [ ] S01 (S) Synthetic `patterns` option: season, weekday and hour patterns, encounter durations; output unchanged when off; self-test
 - [ ] S02 (S) **Chart demo data** button and chart coverage check
 
 **Core clinical charts**
