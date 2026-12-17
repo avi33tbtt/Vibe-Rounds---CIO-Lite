@@ -4,9 +4,9 @@
 // every run goes through tpl-compile.js and the same read-only path as analytics templates.
 //
 // Self-test: node viz-compile.js --selftest
-const CHARTS = ['bar', 'line', 'pie', 'donut', 'kpi', 'histogram', 'box', 'treemap', 'heatmap', 'pyramid', 'kpibar'];
+const CHARTS = ['bar', 'line', 'pie', 'donut', 'kpi', 'histogram', 'box', 'treemap', 'heatmap', 'pyramid', 'kpibar', 'range', 'area', 'scatter', 'bullet', 'multiples'];
 // value columns a chart reads, where the number is fixed: histogram = from, to, count; box = min, q1, median, q3, max
-const VALUES = { histogram: 3, box: 5, treemap: 1, heatmap: 1, pyramid: 2, kpibar: 1 };
+const VALUES = { histogram: 3, box: 5, treemap: 1, heatmap: 1, pyramid: 2, kpibar: 1, range: 3, scatter: 2, bullet: 3, multiples: 1 };
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
 
 // analytics: Map of id -> analytics definition. -> { viz, base } where base is what runs, with the parameters a person may set
@@ -15,7 +15,7 @@ function resolve(viz, analytics) {
   if (!CHARTS.includes(m.chart) || !Array.isArray(m.values) || !m.values.length) throw new Error(viz.id + ': bad mapping');
   const need = VALUES[m.chart] || (m.group ? 1 : 0);
   if (need && m.values.length !== need) throw new Error(viz.id + ': this chart takes ' + need + ' value column(s)');
-  if (m.chart === 'heatmap' && !m.group) throw new Error(viz.id + ': a heatmap needs a group column');
+  if ((m.chart === 'heatmap' || m.chart === 'multiples') && !m.group) throw new Error(viz.id + ': a heatmap needs a group column');
   if (!viz.source) return { viz, base: { population: ['all', 'diagnosis'], ...viz } };
   const src = analytics.get(viz.source.template);
   if (!src) throw new Error(viz.id + ': unknown analytics template ' + viz.source.template);

@@ -57,6 +57,45 @@
       Object.assign(layout, { showlegend: false, height: 24 * names.length + 300, xaxis: { title: { text: safe(spec.valueTitle || '') }, gridcolor: '#e1e6e9' },
         yaxis: { type: 'category', autorange: 'reversed', automargin: true, domain: [0, 0.7] } });
       layout.margin.b = 92;
+    } else if (spec.type === 'area') {
+      const names = unique(spec.labels);
+      data = series.map((s, i) => ({ type: 'scatter', mode: 'lines', name: s.name, x: names, y: series.length > 1 ? s.values.map(v => v || 0) : s.values,
+        ...(series.length > 1 ? { stackgroup: 'all' } : { fill: 'tozeroy' }), line: { width: 2, color: series.length > 1 ? COLORS[i % COLORS.length] : ACCENT } }));
+      Object.assign(layout, { height: 440, xaxis: { type: 'category', tickangle: -35, nticks: 16 }, yaxis: { title: { text: safe(spec.valueTitle || '') }, automargin: true, rangemode: 'tozero', gridcolor: '#e1e6e9' } });
+      layout.margin.b = 150;
+    } else if (spec.type === 'range') {
+      // a line from the lowest to the highest with a marker at the middle value
+      const p = spec.points;
+      data = [{ type: 'scatter', mode: 'markers', x: unique(p.map(i => i.name)), y: p.map(i => i.mid), marker: { size: 10, color: ACCENT },
+        error_y: { type: 'data', symmetric: false, array: p.map(i => i.high - i.mid), arrayminus: p.map(i => i.mid - i.low), color: ACCENT, thickness: 3, width: 8 },
+        customdata: p.map(i => [i.low, i.high]), hovertemplate: '%{x}: %{y} (%{customdata[0]} to %{customdata[1]})<extra></extra>' }];
+      Object.assign(layout, { showlegend: false, height: 440, xaxis: { type: 'category', tickangle: -35 }, yaxis: { title: { text: safe(spec.valueTitle || '') }, automargin: true, gridcolor: '#e1e6e9' } });
+      layout.margin.b = 150;
+    } else if (spec.type === 'scatter') {
+      data = [{ type: 'scatter', mode: 'markers', x: spec.points.map(p => p.x), y: spec.points.map(p => p.y), marker: { size: 6, color: ACCENT, opacity: 0.5 }, hovertemplate: '%{x}, %{y}<extra></extra>' }];
+      Object.assign(layout, { showlegend: false, height: 440, xaxis: { title: { text: safe(spec.xTitle || '') }, gridcolor: '#e1e6e9' },
+        yaxis: { title: { text: safe(spec.yTitle || '') }, automargin: true, gridcolor: '#e1e6e9' } });
+      layout.margin.b = 92;
+    } else if (spec.type === 'bullet') {
+      // the reference range as a band, the value as a marker; a missing limit leaves the band open to the other end of the data
+      const p = spec.points, names = unique(p.map(i => i.name));
+      const all = p.flatMap(i => [i.value, i.low, i.high]).filter(v => v !== null), top = Math.max(...all, 0) * 1.1, bottom = Math.min(...all, 0);
+      const banded = p.map(i => i.low !== null || i.high !== null);
+      data = [{ type: 'bar', orientation: 'h', name: 'reference range', y: names, base: p.map((i, n) => (banded[n] ? (i.low === null ? bottom : i.low) : 0)),
+        x: p.map((i, n) => (banded[n] ? (i.high === null ? top : i.high) - (i.low === null ? bottom : i.low) : null)), marker: { color: '#cfe8dd' }, hoverinfo: 'skip' },
+      { type: 'scatter', mode: 'markers', name: 'median', y: names, x: p.map(i => i.value), marker: { size: 16, symbol: 'diamond', color: ACCENT },
+        customdata: p.map(i => safe((i.low === null ? '–' : i.low) + ' to ' + (i.high === null ? '–' : i.high))), hovertemplate: '%{y}: %{x} (range %{customdata})<extra></extra>' }];
+      Object.assign(layout, { showlegend: true, height: Math.max(240, 60 * names.length + 140), xaxis: { title: { text: safe(spec.valueTitle || '') }, range: [bottom, top], gridcolor: '#e1e6e9' },
+        yaxis: { type: 'category', autorange: 'reversed', automargin: true } });
+      layout.margin.b = 92;
+    } else if (spec.type === 'multiples') {
+      // one small chart per series, each with its own scale
+      const names = unique(spec.labels), cols = Math.min(2, series.length), rows = Math.ceil(series.length / cols), axis = i => (i ? i + 1 : '');
+      data = series.map((s, i) => ({ type: 'scatter', mode: 'lines+markers', connectgaps: true, name: s.name, x: names, y: s.values, xaxis: 'x' + axis(i), yaxis: 'y' + axis(i), line: { color: ACCENT, width: 2 } }));
+      Object.assign(layout, { showlegend: false, height: 220 * rows + 80, grid: { rows, columns: cols, pattern: 'independent', ygap: 0.55, xgap: 0.18 },
+        annotations: series.map((s, i) => ({ text: short(s.name), showarrow: false, xref: 'x' + axis(i) + ' domain', yref: 'y' + axis(i) + ' domain', x: 0, y: 1.05, xanchor: 'left', yanchor: 'bottom' })) });
+      series.forEach((s, i) => { layout['xaxis' + axis(i)] = { type: 'category', nticks: 8 }; layout['yaxis' + axis(i)] = { automargin: true, gridcolor: '#e1e6e9' }; });
+      layout.margin.b = 92;
     } else if (spec.type === 'pyramid') {
       // the first series grows to the left; the axis and the hover text show counts without the minus sign
       const names = unique(spec.labels), top = Math.max(1, ...series.flatMap(s => s.values.map(v => v || 0)));
@@ -210,6 +249,16 @@
       return { type, note: cut ? 'The chart shows the first ' + MAX_CATEGORIES + ' of each axis (' + p.x.length + ' × ' + p.y.length + ' in the rows); the table has all of them.' : undefined, x: p.x.slice(0, MAX_CATEGORIES), y: p.y.slice(0, MAX_CATEGORIES), z: p.z.slice(0, MAX_CATEGORIES).map(r => r.slice(0, MAX_CATEGORIES)), valueTitle };
     }
     if (type === 'kpi' && !rows.length) return null;
+    if (type === 'range' || type === 'bullet') {
+      // values: range = [low, middle, high]; bullet = [value, low, high], where a limit may be missing
+      const points = rows.map(r => { const [a, b, c] = values.map(v => number(r[v])); return type === 'range' ? { name: name(r), low: a, mid: b, high: c } : { name: name(r), value: a, low: b, high: c }; })
+        .filter(p => (type === 'range' ? p.low !== null && p.mid !== null && p.high !== null : p.value !== null));
+      return points.length ? { type, points, valueTitle } : null;
+    }
+    if (type === 'scatter') {
+      const points = rows.map(r => ({ x: number(r[values[0]]), y: number(r[values[1]]) })).filter(p => p.x !== null && p.y !== null);
+      return { type, points, xTitle: values[0].replace(/_/g, ' '), yTitle: values[1].replace(/_/g, ' ') };
+    }
     const base = { type, horizontal: !!figure.horizontal, stacked: !!figure.stacked, valueTitle };
     if (group) {
       const p = pivot(rows, labels, group, values[0]);
@@ -288,6 +337,10 @@
     assert.ok(!JSON.stringify(bar).includes('<a '));
     assert.deepStrictEqual(bar.data[0].marker.color, [ACCENT, NEGATIVE, ACCENT]);
     assert.throws(() => build(spec('nope')));
+    const points = [{ name: 'a', low: 1, mid: 2, high: 4, value: 2 }];
+    for (const s of [{ type: 'range', points }, { type: 'bullet', points }, { type: 'scatter', points: [{ x: 1, y: 2 }] }, { type: 'area', labels: ['a'], series: [{ name: 's', values: [1] }] },
+      { type: 'multiples', labels: ['a'], series: [{ name: 's', values: [1] }, { name: 't', values: [2] }] }]) assert.ok(build(s).layout.annotations.some(a => a.text === BRAND), s.type);
+    assert.strictEqual(api.fromRows({ type: 'bullet', labels: ['g'], values: ['v', 'l', 'h'] }, ['g', 'v', 'l', 'h'], [{ g: 'm', v: 2, l: null, h: 3 }]).points[0].low, null);
     assert.strictEqual(build({ type: 'kpibar', labels: ['a', 'b'], series: [{ name: 'percent', values: [9, 4] }] }).data[0].value, 9);
     const pyramid = build({ type: 'pyramid', labels: ['0–9'], series: [{ name: 'male', values: [3] }, { name: 'female', values: [5] }] });
     assert.deepStrictEqual([pyramid.data[0].x, pyramid.data[1].x], [[-3], [5]]);
