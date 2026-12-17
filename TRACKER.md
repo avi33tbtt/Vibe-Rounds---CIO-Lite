@@ -77,7 +77,6 @@ Read that section first; open the blueprint only for the part a task names. Ever
 **Rest of the catalog**
 
 **Finish**
-- [ ] T07a (S) Tests on hard data: empty domain, several batches with repeated records, two code systems, missing dates, mixed units, wrong values, large results
 - [ ] T07b (S) README section, limitations, check the Definition of done (blueprint §14)
 
 **After the templates**

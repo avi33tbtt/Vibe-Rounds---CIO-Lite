@@ -19,8 +19,8 @@
 const { validate } = require('./tpl-spec');
 const { checkQuery, drilldownSql } = require('./sql-guard');
 
-// whole years at the as-of date
-const AGE = 'date_part(\'year\', age((SELECT d FROM ref), p.birth_date))::int';
+// whole years at the as-of date; a birth date after it is impossible, so the age is unknown
+const AGE = 'CASE WHEN p.birth_date <= (SELECT d FROM ref) THEN date_part(\'year\', age((SELECT d FROM ref), p.birth_date))::int END';
 
 const fail = (path, message) => ({ ok: false, errors: [{ path, message }] });
 
