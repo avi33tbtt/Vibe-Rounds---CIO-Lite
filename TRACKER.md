@@ -86,7 +86,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 
 
 ### Context suggestions (L, split; see PLAN.md "Context suggestions")
-- [ ] C03 (S) `context.js`: prompt (diagnosis and template list only), allowed systems, code-format checks (SNOMED, LOINC, RxNorm), temporal rules, reply checks; self-test with a stand-in model reply (invented code, bad system, unknown template, bad settings dropped)
 - [ ] C04 (S) Templates `reading-interval` and `diagnosis-test-coverage` (V4), self-test, run on PostgreSQL
 - [ ] C05 (S) `routes-context.js`: `/api/context/diagnoses` and `POST /api/ai/context/suggest` with status per suggestion from the data
 - [ ] C06 (S) `POST /api/context/run`: element and pathway runs through the template run

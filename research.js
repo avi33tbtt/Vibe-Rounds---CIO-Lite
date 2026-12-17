@@ -222,5 +222,5 @@ function selftest() {
   console.log('research.js self-test: all checks passed');
 }
 
-module.exports = { cleanRequest, planMessages, parsePlan, checkResearchSql, withoutIds, tableForModel, readMessages, parseReading, LIM, SQL_MODE, selftest };
+module.exports = { parseJson, cleanRequest, planMessages, parsePlan, checkResearchSql, withoutIds, tableForModel, readMessages, parseReading, LIM, SQL_MODE, selftest };
 if (require.main === module && process.argv.includes('--selftest')) selftest();
