@@ -94,7 +94,6 @@ Read that section first; open [the blueprint](docs/VISUALIZATION_TEMPLATES_BLUEP
 **Foundation**
 
 **Test data** (see PLAN.md "Synthetic data for testing the charts")
-- [ ] S02 (S) **Chart demo data** button and chart coverage check
 
 **Core clinical charts**
 - [ ] V07 (S) A: population and demographics, nos. 1-12

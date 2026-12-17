@@ -168,3 +168,7 @@ Quickest: **New > Blueprint** on Render and pick this repository (`render.yaml`)
 Each batch name gets its own tables, for example `fhir_patient_<batch>`. A batch name needs 1 to 30 letters or digits after other characters become `_`. Importing the same batch again updates matching resources.
 
 Plan and history: [PLAN.md](PLAN.md), [TRACKER.md](TRACKER.md), [ARCHIVE.md](ARCHIVE.md).
+
+## Chart demo data
+
+On **Generate synthetic data**, **Chart demo data** fills in settings for trying the charts (500 patients, calendar patterns, extra volume, inpatient detail, insurance, batch `chart_demo`). Tick **Messy data** too for the data quality charts. The season, weekday, hour and duration patterns are invented by the generator: they are not findings. `node synthetic.js --charts` checks that each chart group has records to draw from.

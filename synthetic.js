@@ -819,6 +819,50 @@ function generateBundle(opts = {}) {
 
 module.exports = { generateBundle };
 
+// Chart coverage check: node synthetic.js --charts
+// Generates the "Chart demo data" bundle (the page's button) and counts, per chart group of the visualization blueprint,
+// the records that group needs. It fails when a count is zero. It counts records only; it does not draw the charts.
+const DEMO = { count: 500, seed: 42, patterns: true, enrich: true, inpatient: true, insurance: true };
+function chartCoverage(opts = {}) {
+  const of = o => generateBundle({ ...DEMO, ...opts, ...o }).bundle.entry.map(e => e.resource);
+  const all = of({}), by = t => all.filter(r => r.resourceType === t);
+  const who = r => (r.subject || r.patient || r.beneficiary || {}).reference;
+  const patients = by('Patient'), conditions = by('Condition'), obs = by('Observation'), meds = by('MedicationStatement'), visits = by('Encounter');
+  const name = c => (c.code && c.code.text) || '';
+  const several = (list, key) => {   // patients with two or more different values
+    const m = new Map();
+    for (const r of list) (m.get(who(r)) || m.set(who(r), new Set()).get(who(r))).add(key(r));
+    return [...m.values()].filter(v => v.size > 1).length;
+  };
+  const diabetic = new Set(conditions.filter(c => /diabetes/i.test(name(c))).map(who));
+  const firstVisit = new Map();
+  for (const v of visits) if (!firstVisit.has(who(v)) || v.period.start > firstVisit.get(who(v))) firstVisit.set(who(v), v.period.start);
+  const messy = of({ messy: true });
+  return {
+    'A population': { patients: patients.length },
+    'B diagnoses': { conditions: conditions.length },
+    'C tests': { observations: obs.length },
+    'D medications': { medications: meds.length, patients_on_two_or_more: several(meds, m => JSON.stringify(m.medicationCodeableConcept)) },
+    'E procedures and visits': { procedures: by('Procedure').length, immunizations: by('Immunization').length, encounters: visits.length, visits_with_end: visits.filter(v => v.period.end).length },
+    'F patient views': { patients_with_repeat_visits: several(visits, v => v.period.start) },
+    'G comparison': { with_diabetes: diabetic.size, without_diabetes: patients.length - diabetic.size },
+    'H time': { months: new Set(visits.map(v => v.period.start.slice(5, 7))).size, weekdays: new Set(visits.map(v => new Date(v.period.start).getUTCDay())).size, hours: new Set(visits.map(v => v.period.start.slice(11, 13))).size },
+    'I co-occurrence': { patients_with_two_or_more_diagnoses: several(conditions, name) },
+    'J pathways': { inpatient_stays: visits.filter(v => v.class.code === 'IMP').length, patients_with_repeat_visits: several(visits, v => v.period.start) },
+    'K data quality (messy on)': { resources_changed_by_messy: (() => { const clean = new Set(all.map(r => JSON.stringify(r))); return messy.filter(r => !clean.has(JSON.stringify(r))).length; })() },
+    'L claims': { coverage: by('Coverage').length, claims: by('ExplanationOfBenefit').length },
+  };
+}
+const emptyGroups = cov => Object.keys(cov).filter(g => Object.values(cov[g]).some(n => !n));
+
+if (require.main === module && process.argv.includes('--charts')) {
+  const cov = chartCoverage();
+  for (const [g, c] of Object.entries(cov)) console.log(g.padEnd(28) + Object.entries(c).map(([k, v]) => k + '=' + v).join('  '));
+  const empty = emptyGroups(cov);
+  if (empty.length) { console.error('No data for: ' + empty.join(', ')); process.exitCode = 1; }
+  else console.log('chart coverage passed');
+}
+
 // Self-test: node synthetic.js --selftest
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');

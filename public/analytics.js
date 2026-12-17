@@ -47,7 +47,7 @@
       const settings = {
         count: $('synCount').value, years: $('synYears').value, seed: $('synSeed').value || 42,
         messy: $('synMessy').checked, inpatient: $('synInpatient').checked, enrich: $('synEnrich').checked,
-        uncoded: $('synUncoded').value, insurance: $('synInsurance').checked,
+        uncoded: $('synUncoded').value, insurance: $('synInsurance').checked, patterns: $('synPatterns').checked,
         payerMix: $('synPayerMix').value, uninsuredPct: $('synUninsured').value
       };
       const KINDS = ['patients', 'conditions', 'observations', 'medications', 'encounters', 'procedures', 'immunizations', 'allergies'];
@@ -90,6 +90,13 @@
     }
   }
 
+  // Fills in settings that give the charts something to show; nothing is generated until one of the two buttons is used
+  $('synDemoBtn').addEventListener('click', () => {
+    for (const id of ['synPatterns', 'synEnrich', 'synInpatient', 'synInsurance']) $(id).checked = true;
+    $('synCount').value = 500;
+    $('synBatch').value = 'chart_demo';
+    say('info', 'Chart demo settings filled in: 500 patients, batch chart_demo. Now generate and import. Tick Messy data as well for the data quality charts. The patterns are invented, not findings.');
+  });
   $('synImportBtn').addEventListener('click', () => run(false));
   $('synDownloadBtn').addEventListener('click', () => run(true));
   // The batch name follows the seed until the user types a name of their own
