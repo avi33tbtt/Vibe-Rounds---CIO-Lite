@@ -39,5 +39,5 @@
   }
 
   $('outInsights').addEventListener('click', run);
-  window.CioInsights = { run };
+  window.CioInsights = { run, payload };
 })();

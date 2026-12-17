@@ -227,7 +227,7 @@
   function refresh() {
     $('outCharts').textContent = (hidden.charts ? 'Show' : 'Hide') + ' all charts';
     $('outTables').textContent = (hidden.tables ? 'Show' : 'Hide') + ' all tables';
-    ['outCharts', 'outTables', 'outClear', 'outDownload', 'outSaveSession', 'outInsights'].forEach(id => { $(id).disabled = !runs.length; });
+    ['outCharts', 'outTables', 'outClear', 'outDownload', 'outSaveSession', 'outInsights', 'outSuggest'].forEach(id => { $(id).disabled = !runs.length; });
     $('outEmpty').hidden = runs.length > 0;
     $('outCount').textContent = runs.length ? '(' + runs.length + ' run' + (runs.length === 1 ? '' : 's') + ')' : '';
   }
