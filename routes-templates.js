@@ -136,6 +136,18 @@ module.exports.selftest = () => {
   assert.strictEqual(preview({ ...spec, scope: 'x' }).errors[0].path, 'scope');
   assert.throws(() => preview({ template_id: '__proto__' }), e => e.status === 404);
   assert.throws(() => preview(undefined), e => e.status === 400);
+  // age bands: the width is a bound value, the default is 10, the bands read the age column, drill-down is on
+  const ab = (id, parameters) => preview({ spec_version: '1.0', template_id: id, template_version: 1, parameters });
+  const d10 = ab('age-distribution', {});
+  assert.deepStrictEqual(d10.values, [10]);
+  assert.ok(d10.sql.includes('age / $1::int * $1::int') && !/\b10\b/.test(d10.sql.replace(/\$1/g, '')) && d10.drilldown && d10.mode === 'v2');
+  assert.strictEqual(d10.english, 'What is the age distribution of patients, in 10-year age bands? Counted in patients. Percentages are of all the patients counted, including those with no birth date. Population: all batches.');
+  const g5 = ab('age-band-by-gender', { band_size: '5', gender: ['female'], age_min: 20 });
+  assert.deepStrictEqual(g5.values, [['female'], 20, 5]);
+  assert.ok(g5.sql.includes('GROUP BY 1, 2') && g5.sql.includes('::text || \'–\'') && g5.drilldown);
+  assert.ok(/in 5-year age bands/.test(g5.english) && /recorded as female/.test(g5.english) && /aged 20 or over/.test(g5.english));
+  assert.strictEqual(ab('age-distribution', { band_size: '7' }).errors[0].path, 'parameters.band_size');
+  assert.strictEqual(ab('age-distribution', { band_size: "10'; DROP TABLE p;--" }).sql, null);
   console.log('routes-templates.js self-test: all checks passed');
 };
 if (require.main === module && process.argv.includes('--selftest')) module.exports.selftest();

@@ -71,7 +71,6 @@ Read that section first; open the blueprint only for the part a task names. Ever
 **Options from the data**
 
 **First templates**
-- [ ] T04a (S) Age distribution; count by age band and gender
 - [ ] T04b (S) Diagnosis frequency; patients with one diagnosis; with two
 - [ ] T04c (S) Test frequency; value distribution; mean / median by gender or age band (one unit at a time, record de-duplication)
 - [ ] T04d (S) Test trend over time; tests per patient (relative period from the as-of date)

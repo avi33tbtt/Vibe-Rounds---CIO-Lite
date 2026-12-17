@@ -70,7 +70,7 @@ function status(def, caps) {
     if (r.dates) {
       if (!meta.date) sink.push(`${c.label} have no dates.`);
       else if (c.dated === 0) sink.push(`No ${c.label.toLowerCase()} has a ${meta.dateLabel}.`);
-      else if (c.dated < c.records) soft.push(`${c.records - c.dated} of ${c.records} ${c.label.toLowerCase()} have no ${meta.dateLabel}; they are left out.`);
+      else if (c.dated < c.records) soft.push(`${c.records - c.dated} of ${c.records} ${c.label.toLowerCase()} have no ${meta.dateLabel}.`);
     }
   }
   return hard.length ? { status: 'unavailable', reasons: hard } : soft.length ? { status: 'partial', reasons: soft } : { status: 'ready', reasons: [] };
