@@ -85,5 +85,14 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 ### Research orchestrator (L, split; see PLAN.md "Research orchestrator")
 
 
+### Context suggestions (L, split; see PLAN.md "Context suggestions")
+- [ ] C02 (S) Compiler and English: population by diagnosis (`population.concept`, inside the active cohort), self-test, run on PostgreSQL
+- [ ] C03 (S) `context-catalog.js`: entries for fever, pneumonia, type 2 diabetes (elements and pathways, each tied to templates); self-test that every step passes the template checks
+- [ ] C04 (S) Templates `reading-interval` and `diagnosis-test-coverage` (V4), self-test, run on PostgreSQL
+- [ ] C05 (S) `routes-context.js`: `/api/context/diagnoses` and `/api/context/suggest` with status per suggestion from the data
+- [ ] C06 (S) `POST /api/context/run`: element and pathway runs through the template run
+- [ ] C07 (S) UI `public/context.js`: diagnosis picker, element and pathway cards with status, click to run, results in Output
+- [ ] C08 (S) More catalog entries (hypertension, asthma, CKD, heart failure), README section, end-to-end check on PostgreSQL and in a browser
+
 ## Later
 Deferred: "do next" skips these until asked.
