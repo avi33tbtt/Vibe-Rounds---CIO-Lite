@@ -100,7 +100,7 @@
     say('info', 'Running…');
     try {
       const population = $('cqBatch').value;
-      const result = await api('/api/templates/run', { spec: spec() });
+      const result = await api('/api/templates/run', { spec: spec(), drilldown: $('tpDrill').checked });
       CioOutput.addRun(result, { scopeKey: population, tag: 'template' });
       say('success', [result.rows.length + (result.rows.length === 1 ? ' row' : ' rows') + ' added to Output below.', ...result.warnings].join(' '));
     } catch (e) { say('error', 'Error: ' + e.message); }

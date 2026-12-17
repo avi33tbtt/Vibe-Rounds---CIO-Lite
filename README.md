@@ -22,7 +22,7 @@ On the **Analytics** tab: save a provider, key and model under **AI settings** (
 
 ## Analytics templates
 
-On the **Analytics** tab, open **Analytics templates**, pick a ready-made question (patient count, patients by gender), set gender and age, check the question and SQL, and press **Run template**. The result is added to **Output**. No AI model is used.
+On the **Analytics** tab, open **Analytics templates**, pick a ready-made question (patient count, patients by gender), set gender and age, check the question and SQL, and press **Run template**. The result is added to **Output** with its question and values; **Drill down** and **Download CSV** work as for other runs, and the output JSON keeps the template specification. No AI model is used.
 
 ## Cohorts
 

@@ -141,6 +141,8 @@
     return box;
   }
 
+  const valuesText = values => values.map((v, i) => '$' + (i + 1) + ' = ' + JSON.stringify(v)).join(' · ');
+
   function card(run) {
     const a = el('article', undefined, 'run-card');
     const head = el('header');
@@ -183,10 +185,12 @@
     if (run.enrich) parts.push(run.enrich);
     if (run.tag) parts.push(run.tag);
     a.append(el('p', parts.join(' · '), 'an-muted'));
+    if (run.template) a.append(el('p', run.template.english));   // the question a template run answers
     if (run.sql) {   // the query that gave this output
       const q = el('details', undefined, 'run-query');
       q.open = true;
       q.append(el('summary', 'Query', 'an-muted'), el('pre', run.sql));
+      if (run.template && run.template.values.length) q.append(el('p', 'Values: ' + valuesText(run.template.values), 'an-muted'));
       a.append(q);
     }
     run.chartEl = chart(run);
@@ -232,7 +236,16 @@
   const DOMAIN = { dx: 'conditions', rx: 'medications', ob: 'labs / vitals', pr: 'procedures', al: 'allergies', im: 'immunizations' };
   const enrichText = e => (typeof e === 'string' ? e.slice(0, 300) : e && e.counts ? 'enriched records: ' + Object.entries(e.counts).map(([d, n]) => DOMAIN[d] + ' ' + n.toLocaleString()).join(', ') : '');
 
-  // result is the reply of /api/analytics/custom/run
+  // What a template run keeps beside a plain one: its question, the bound values and the specification that made them.
+  // Also used on uploaded files, so everything is checked. The specification is only kept, never run from here.
+  function templateOf(x) {
+    if (!x || typeof x.english !== 'string' || !x.english || !x.spec || typeof x.spec !== 'object' || Array.isArray(x.spec)) return null;
+    if (JSON.stringify(x.spec).length > 20000) return null;
+    const values = Array.isArray(x.values) && JSON.stringify(x.values).length <= 20000 ? x.values : [];
+    return { english: x.english.slice(0, 2000), values, spec: x.spec, spec_hash: String(x.spec_hash || '').slice(0, 64) };
+  }
+
+  // result is the reply of /api/analytics/custom/run or /api/templates/run
   function addRun(result, meta) {
     meta = meta || {};
     const run = {
@@ -241,7 +254,8 @@
       columns: result.columns, rows: result.rows, truncated: !!result.truncated,
       drill: result.drilldown, scopeKey: meta.scopeKey,   // case IDs stay in the browser: they are not part of the output JSON
       hide: { charts: hidden.charts, tables: hidden.tables },   // a new run follows the 'all' switches
-      enrich: enrichText(result.scope.enrich)
+      enrich: enrichText(result.scope.enrich),
+      template: templateOf(result)
     };
     run.el = card(run);
     apply(run);
@@ -258,7 +272,7 @@
 
   function download() {
     const data = { format: FORMAT, version: 1, exported_at: new Date().toISOString(), run_count: runs.length,
-      runs: runs.map(r => ({ n: r.n, title: r.title, ran_at: r.ranAt, mode: r.mode, sql: r.sql, patients: r.patients, population: r.population, as_of: r.asOf, enrich: r.enrich || undefined, columns: r.columns, rows: r.rows, truncated: r.truncated })) };
+      runs: runs.map(r => ({ n: r.n, title: r.title, ran_at: r.ranAt, mode: r.mode, sql: r.sql, patients: r.patients, population: r.population, as_of: r.asOf, enrich: r.enrich || undefined, ...(r.template || {}), columns: r.columns, rows: r.rows, truncated: r.truncated })) };
     saveFile('cio-lite-output-' + new Date().toISOString().slice(0, 10) + '.json', 'application/json', JSON.stringify(data));
     say('success', 'Downloaded ' + runs.length + ' run' + (runs.length === 1 ? '' : 's') + '.');
   }
@@ -269,7 +283,7 @@
     const columns = r.columns.map(c => str(c, 200));
     const rows = r.rows.filter(x => x && typeof x === 'object' && !Array.isArray(x)).slice(0, 10000);
     const patients = Number(r.patients), when = new Date(r.ran_at);
-    return { result: { title: str(r.title || 'Run', 200), mode: ['v1', 'v2', 'v3', 'v4', 'v5'].includes(r.mode) ? r.mode : 'v2', sql: typeof r.sql === 'string' ? r.sql.slice(0, 8000) : '', columns, rows, truncated: !!r.truncated,
+    return { result: { ...templateOf(r), title: str(r.title || 'Run', 200), mode: ['v1', 'v2', 'v3', 'v4', 'v5'].includes(r.mode) ? r.mode : 'v2', sql: typeof r.sql === 'string' ? r.sql.slice(0, 8000) : '', columns, rows, truncated: !!r.truncated,
       scope: { patients: Number.isFinite(patients) ? patients : 0, batches: [str(r.population, 300)], asOf: str(r.as_of, 40), enrich: str(r.enrich, 300) } },
       meta: { ranAt: isNaN(when) ? new Date().toISOString() : when.toISOString(), tag: 'uploaded', append: true } };
   }

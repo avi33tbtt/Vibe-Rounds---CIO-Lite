@@ -68,9 +68,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 ### Analytics templates (XL, split; see PLAN.md "Analytics templates")
 Read that section first; open the blueprint only for the part a task names. Every task ends with `node --check`, the module's `--selftest`, and for routes a run on PostgreSQL with synthetic data.
 
-**First path, end to end**
-- [ ] T02e (S) Output for template runs: show the question and values, drill-down and CSV work, no Save query; output JSON download and upload keep the specification
-
 **Options from the data**
 - [ ] T03a (S) `tpl-options.js`: capabilities of the chosen population (tables, row counts, date coverage); catalog status ready / partial / unavailable
 - [ ] T03b (S) Option lists: diagnosis, test, medication, procedure, vaccine concepts (system + code + display + patients), search, capped
