@@ -22,7 +22,7 @@ On the **Analytics** tab: save a provider, key and model under **AI settings** (
 
 ## Analytics templates
 
-On the **Analytics** tab, open **Analytics templates** to ask a ready-made question without writing SQL or using an AI model. There are 26 templates in the library, grouped by category:
+On the **Analytics** tab, open **Analytics templates** to ask a ready-made question without writing SQL or using an AI model. There are 38 templates in the library, grouped by category:
 
 | Category | Templates |
 |---|---|
@@ -33,6 +33,7 @@ On the **Analytics** tab, open **Analytics templates** to ask a ready-made quest
 | Encounters, allergies | encounters by type, time since last encounter, allergies by substance and severity |
 | Insurance and claims | payer distribution, claims by type, claim amounts |
 | Data quality | missing values by field, date coverage and record counts |
+| Per patient, trends, change and timing | diagnoses, medications and encounters per patient, diagnosis by age band and gender, first diagnoses and encounters over time, test summary statistics, first-to-latest change, time from diagnosis to medication or test |
 
 **How to use it.** Search or pick a category, choose a template and read its purpose and limitations. Set its values: the lists (genders, tests, units, payers, diagnoses and so on) come from the loaded data, with patient counts. Templates the chosen population cannot run show as *partial* or *not available*, with the reason. The English question and the SQL update together; press **Run template**. The result is added to **Output** with its question and values; **Download CSV** works as for other runs, and **Drill down** works where the template supports it (otherwise the reason is shown). The output JSON keeps the template specification.
 

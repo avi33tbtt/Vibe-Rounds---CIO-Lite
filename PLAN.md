@@ -226,3 +226,22 @@ These are examples of what the model should return, not a stored list. Codes are
 
 ### Not in this round
 Checking codes against a terminology server (SNOMED hierarchy, related or child codes), editing suggestions in the browser, saving pathways, charts beyond the Output bar chart.
+
+## Analytics round 2 (added 2026-12-17)
+Gap check against [the blueprint](docs/ANALYTICS_TEMPLATES_BLUEPRINT.md): its 25 first-release templates were built, but most are counts of one thing. §10 (25 families) is much wider.
+
+**P01, built:** diagnoses per patient, medications per patient, diagnosis by age band and gender, first recorded diagnosis over time, encounters over time, encounters per patient, test summary statistics, first-to-latest change, diagnosis to medication time, diagnosis to test time (`tpl-catalog-patterns.js`).
+
+**Next, in this order** (one task each, see TRACKER.md):
+
+| Task | Family | Templates |
+|---|---|---|
+| P02 | 13 Medications | medication trend, common medication pairs, medications by diagnosis, time on record from first to last prescription |
+| P03 | 11 Multimorbidity | diagnosis pairs matrix, common combinations of three, order of two diagnoses |
+| P04 | 19 Utilization | length of stay, repeat visit within N days, procedure trend, tests per encounter type |
+| P05 | 20 Care quality | patients with a diagnosis overdue for a test, follow-up visit within N days, pathway step completion (funnel) |
+| P06 | 15 Comparison | compare two groups on a test result, on medications and on encounters; two periods |
+| P07 | 22 Data quality | duplicate records, impossible dates and values, mixed units per test, records without a patient |
+| P08 | 24 Charts | line chart for trends, stacked bar for two groupings, histogram |
+| P09 | 5 Logic | include / exclude conditions on any template (the specification has the fields, the compiler refuses them today) |
+| Later | 10, 17, 18, 23 | event sequences, risk strata, diagnostic accuracy, hypothesis tests: need a definition of the data and clinical review first |

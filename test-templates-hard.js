@@ -44,6 +44,19 @@ tAdd({ resourceType: 'Observation', id: 'tt-other', status: 'final', subject: su
 tAdd({ resourceType: 'Condition', id: 'td-other', subject: subject('t7'), code: code(SNOMED, 'other'), onsetDateTime: '2025-03-01' }); temp('t7', '2025-03-01T01:00:00Z'); temp('t7', '2025-03-01T02:00:00Z');   // another diagnosis
 const TIMEBUNDLE = { resourceType: 'Bundle', type: 'collection', entry: TIME };
 
+// Round 2 templates, batch hardpat: q1 has the diagnosis twice over (two dates), two medications, two encounters and a result
+// that rises; q2 has a result that falls and a medication only BEFORE the diagnosis; q3 has nothing.
+const PAT = []; const pAdd = r => PAT.push({ resource: r });
+for (const q of ['q1', 'q2', 'q3']) pAdd({ resourceType: 'Patient', id: q, gender: 'female', birthDate: '1980-01-01' });
+const pDx = (id, p, c, onset) => pAdd({ resourceType: 'Condition', id, subject: subject(p), code: code(SNOMED, c), onsetDateTime: onset });
+pDx('qd1', 'q1', 'R', '2025-01-01'); pDx('qd2', 'q1', 'R', '2025-06-01'); pDx('qd3', 'q1', 'S', '2025-01-01'); pDx('qd4', 'q2', 'R', '2025-02-01');
+const med = (id, p, c, when) => pAdd({ resourceType: 'MedicationRequest', id, status: 'active', intent: 'order', subject: subject(p), medicationCodeableConcept: code('http://www.nlm.nih.gov/research/umls/rxnorm', c), authoredOn: when });
+med('qm1', 'q1', '111', '2025-01-11'); med('qm2', 'q1', '222', '2025-05-01'); med('qm3', 'q2', '111', '2024-01-01');
+for (const [id, date] of [['qe1', '2025-01-05'], ['qe2', '2025-02-05']]) pAdd({ resourceType: 'Encounter', id, status: 'finished', class: { code: 'AMB' }, subject: subject('q1'), period: { start: date } });
+for (const [id, p, value, date] of [['qo1', 'q1', 10, '2025-01-01'], ['qo2', 'q1', 14, '2025-03-01'], ['qo3', 'q2', 20, '2025-01-01'], ['qo4', 'q2', 18, '2025-03-01']])
+  pAdd({ resourceType: 'Observation', id, status: 'final', subject: subject(p), code: code(LOINC, 'pat'), valueQuantity: { value, unit: 'u' }, effectiveDateTime: date });
+const PATBUNDLE = { resourceType: 'Bundle', type: 'collection', entry: PAT };
+
 // ---- running ------------------------------------------------------------------------------------------------------
 let cookie = '';
 async function call(path, body) {
@@ -65,7 +78,9 @@ async function checks() {
   const glucose = { measure: test(LOINC, '2339-0'), unit: 'mg/dL' };
   const params = { 'patients-with-diagnosis': { diagnosis: diag(SNOMED, 'X') }, 'patients-with-two-diagnoses': { diagnosis_a: diag(SNOMED, 'X'), diagnosis_b: diag(SNOMED, 'all') },
     'co-occurring-diagnoses': { diagnosis: diag(SNOMED, 'X') }, 'cohort-a-vs-b': { diagnosis_a: diag(SNOMED, 'X'), diagnosis_b: diag(ICD, 'X') },
-    'reading-interval': { measure: test(LOINC, '2339-0') }, 'diagnosis-test-coverage': { measure: test(LOINC, '2339-0') }, 'test-value-distribution': glucose, 'test-mean-median': glucose, 'test-trend': glucose, 'abnormal-results': glucose };
+    'reading-interval': { measure: test(LOINC, '2339-0') }, 'diagnosis-test-coverage': { measure: test(LOINC, '2339-0') }, 'test-value-distribution': glucose, 'test-mean-median': glucose, 'test-trend': glucose, 'abnormal-results': glucose,
+    'diagnosis-by-age-gender': { diagnosis: diag(SNOMED, 'X') }, 'new-diagnosis-trend': { diagnosis: diag(SNOMED, 'X') }, 'test-percentiles': glucose, 'test-first-last-change': glucose,
+    'diagnosis-to-medication': { diagnosis: diag(SNOMED, 'X'), item: { domain: 'medication', system: null, code: 'none' } }, 'diagnosis-to-test': { diagnosis: diag(SNOMED, 'X'), item: test(LOINC, '2339-0') } };
   const { DEFINITIONS } = require('./routes-templates');
   const both = {}, failed = [];
   for (const d of DEFINITIONS) {
@@ -152,6 +167,22 @@ async function checks() {
   assert.strictEqual((await cov(abs, diag(SNOMED, 'nothing'))).rows[0].patients, 0);
   assert.deepStrictEqual((await cov(abs, fever, '')).rows[0].with_test, 4, 'all batches (the fever patients are only in hardtime)');
   assert.deepStrictEqual((await cov(abs)).drilldown.rows[0].ids.sort(), ['t1', 't2', 't3', 't4'], 'drill-down lists the patients with the test');
+  // round 2 templates against known answers
+  const pat = async (id, parameters = {}) => (await run(id, parameters, 'batch:hardpat')).rows;
+  const counts = rows => rows.map(r => [r.number_recorded, r.patients]);
+  assert.deepStrictEqual(counts(await pat('diagnoses-per-patient')), [[0, 1], [1, 1], [2, 1]]);
+  assert.deepStrictEqual(counts(await pat('medications-per-patient')), [[0, 1], [1, 1], [2, 1]]);
+  assert.deepStrictEqual(counts(await pat('encounters-per-patient')), [[0, 2], [2, 1]]);
+  const R = diag(SNOMED, 'R'), m111 = { domain: 'medication', system: 'http://www.nlm.nih.gov/research/umls/rxnorm', code: '111' };
+  const ag = (await pat('diagnosis-by-age-gender', { diagnosis: R }))[0];
+  assert.deepStrictEqual([ag.with_diagnosis, ag.patients, Number(ag.percent)], [2, 3, 66.7]);
+  assert.deepStrictEqual((await pat('new-diagnosis-trend', { diagnosis: R })).map(r => [r.period, r.patients]), [['2025-01', 1], ['2025-02', 1]]);
+  assert.deepStrictEqual((await pat('encounter-trend')).map(r => [r.period, r.encounters]), [['2025-01', 1], ['2025-02', 1]]);
+  const st = (await pat('test-percentiles', { measure: test(LOINC, 'pat'), unit: 'u' }))[0];
+  assert.deepStrictEqual([st.tests, Number(st.lowest), Number(st.median), Number(st.highest)], [4, 10, 16, 20]);
+  assert.deepStrictEqual((await pat('test-first-last-change', { measure: test(LOINC, 'pat'), unit: 'u' })).map(r => [r.direction, r.patients, Number(r.mean_change)]), [['higher', 1, 4], ['lower', 1, -2]]);
+  assert.deepStrictEqual((await pat('diagnosis-to-medication', { diagnosis: R, item: m111 })).map(r => [r.time_to_first, r.patients]), [['2 1-30 days', 1], ['6 none recorded', 1]]);
+  assert.deepStrictEqual((await pat('diagnosis-to-test', { diagnosis: R, item: test(LOINC, 'pat') })).map(r => [r.time_to_first, r.patients]), [['1 same day', 1], ['2 1-30 days', 1]]);
   const count = await run('patient-count');
   assert.strictEqual(count.rows[0].patients, MANY);
   assert.strictEqual(count.drilldown.rows[0].ids.length, count.drilldown.cap);
@@ -173,6 +204,7 @@ async function checks() {
     await call('/api/init-schema', {});
     for (const batchId of ['hardone', 'hardone_2']) await call('/api/import-fhir', { batchId, bundle: BUNDLE });
     await call('/api/import-fhir', { batchId: 'hardtime', bundle: TIMEBUNDLE });
+    await call('/api/import-fhir', { batchId: 'hardpat', bundle: PATBUNDLE });
     await checks();
     console.log('test-templates-hard.js: all checks passed');
   } catch (e) { console.error(log.slice(-1500)); throw e; } finally { server.kill(); }

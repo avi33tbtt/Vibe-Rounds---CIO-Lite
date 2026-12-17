@@ -88,5 +88,15 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 ### Context suggestions (L, split; see PLAN.md "Context suggestions")
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
+### Analytics round 2 (see PLAN.md "Analytics round 2")
+- [ ] P02 (M) Medication templates
+- [ ] P03 (M) Multimorbidity templates
+- [ ] P04 (M) Utilization templates
+- [ ] P05 (M) Care quality templates
+- [ ] P06 (M) Comparison templates
+- [ ] P07 (S) Data quality templates
+- [ ] P08 (M) Charts for trends and groupings
+- [ ] P09 (M) Include / exclude conditions
+
 ## Later
 Deferred: "do next" skips these until asked.
