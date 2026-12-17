@@ -38,7 +38,7 @@ const VIEWS = [
 ];
 const INSURANCE_VIEWS = [
   'cv(patient_id, payer_type_code, payer_name, plan_name, status, period_start date, period_end date) -- insurance coverage periods (payer_type_code: medicare, medicaid, commercial, self_pay, other_public; no period_end = still covered)',
-  'cl(patient_id, encounter_id, claim_type, status, outcome, service_start, billed_amount, allowed_amount, paid_amount, patient_amount, payer_type_code) -- claims (claim_type: institutional, professional, pharmacy, other; outcome can be denied; payer_type_code as on cv; synthetic or imported amounts, not for billing)'
+  'cl(patient_id, encounter_id, claim_type, status, outcome, service_start, billed_amount, allowed_amount, paid_amount, patient_amount, payer_type_code, currency, claim_id) -- claims (never add amounts of different currencies; claim_type: institutional, professional, pharmacy, other; outcome can be denied; payer_type_code as on cv; synthetic or imported amounts, not for billing)'
 ];
 const viewLines = mode => (mode === 'v2' || mode === 'v4' ? [...VIEWS, ...INSURANCE_VIEWS] : VIEWS).join('\n');
 function dictLines() {

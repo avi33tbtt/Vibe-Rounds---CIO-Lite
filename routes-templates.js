@@ -29,7 +29,7 @@ const { normalizeEnrich } = require('./enrich-keys');
 const { verifyReadOnly } = require('./readonly');
 const options = require('./tpl-options');
 
-const DEFINITIONS = [...require('./tpl-catalog-people'), ...require('./tpl-catalog-diagnoses'), ...require('./tpl-catalog-tests'), ...require('./tpl-catalog-treatments'), ...require('./tpl-catalog-care')];
+const DEFINITIONS = [...require('./tpl-catalog-people'), ...require('./tpl-catalog-diagnoses'), ...require('./tpl-catalog-tests'), ...require('./tpl-catalog-treatments'), ...require('./tpl-catalog-care'), ...require('./tpl-catalog-claims')];
 const byId = new Map(DEFINITIONS.map(d => [d.id, d]));
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
