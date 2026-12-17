@@ -22,7 +22,7 @@ On the **Analytics** tab: save a provider, key and model under **AI settings** (
 
 ## Cohorts
 
-On the **Analytics** tab, **Create a cohort**: select a population, give a name and description, and write a SQL query, either a condition on the patients (`gender = 'female'`) or a query returning `patient_id` (`SELECT patient_id FROM dx WHERE code = '44054006'`). Under **Existing cohorts**, activate or deactivate any cohort. While one is active, every query runs on it (for everyone who uses the server). Each population has a `<name>-cohort-full` cohort, and deleting a population deletes its cohorts. Changing cohorts needs an administrator.
+On the **Analytics** tab, **Create a cohort**: select a population, give a name and description, and write a SQL query, either a condition on the patients (`gender = 'female'`) or a query returning `patient_id` (`SELECT patient_id FROM dx WHERE code = '44054006'`). Under **Existing cohorts**, activate a cohort, or **Edit** (name, description, SQL query) or **Delete** one of your own. One cohort is always active and every query runs on it (for everyone who uses the server); deactivating or deleting it goes back to the full cohort of its population. Each population has a `<name>-cohort-full` cohort, and deleting a population deletes its cohorts. Changing cohorts needs an administrator.
 
 ## Drill down
 

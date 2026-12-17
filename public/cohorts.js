@@ -67,10 +67,12 @@
       name.append(el('strong', c.name));
       if (c.description) name.append(el('div', c.description, 'an-muted'));
       if (canChange) {
-        row.append(c.isActive ? button('Deactivate', () => change('POST', c, 'deactivate')) : button('Activate', () => change('POST', c, 'activate')));
+        if (!c.isActive) row.append(button('Activate', () => change('POST', c, 'activate')));
+        else if (!c.isFull) row.append(button('Deactivate', () => change('POST', c, 'deactivate')));
         if (!c.isFull) row.append(button('Edit', async () => edit(c)), button('Delete', async () => {
           if (window.confirm('Delete the cohort "' + c.name + '"?')) await change('DELETE', c);
         }));
+        else row.append(el('span', 'Full cohort: cannot be edited or deleted', 'an-muted'));
       }
       tools.append(row);
       const patients = el('td', c.patients === null ? 'error' : c.patients.toLocaleString());
@@ -83,7 +85,7 @@
     $('coTable').replaceChildren(d.cohorts.length ? wrap : el('p', 'No cohorts yet: import a batch or generate synthetic data.', 'an-muted'));
 
     // When the active cohort changes, the picker moves to its population and the sections that show patients reload
-    const now = active ? active.id + ':' + active.patients : '';
+    const now = active ? [active.id, active.patients, active.population, active.criteria].join(':') : '';
     if (now !== activeId) {
       const first = activeId === undefined;
       activeId = now;

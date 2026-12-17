@@ -1,5 +1,5 @@
 'use strict';
-// Cohorts: a saved subset of one population (a batch or a batch group). At most one is active, and while it is,
+// Cohorts: a saved subset of one population (a batch or a batch group). While any cohort exists exactly one is active, and
 // every read of patient data is limited to it (custom-views.js buildScope).
 // The table is private (closed to the read-only role), so it is read and written with the app's own connection.
 // Every population has a full cohort "<name>-cohort-full"; a population that is deleted takes its cohorts with it.
@@ -49,11 +49,19 @@ function lost(rows, batches) {
   return rows.filter(r => r.is_full ? !full.has(r.population_scope) : !pop.exists(r.population_scope, batches)).map(r => r.id);
 }
 
+// While cohorts exist, one is active: the full cohort of `scope` when given, else the newest full cohort.
+async function keepOneActive(db, scope = null) {
+  await db.query(`UPDATE lite_cohorts SET is_active = true WHERE id = (SELECT id FROM lite_cohorts
+      ORDER BY (is_full AND population_scope = $1) IS TRUE DESC, is_full DESC, id DESC LIMIT 1)
+    AND NOT EXISTS (SELECT 1 FROM lite_cohorts WHERE is_active)`, [scope]);
+}
+
 // db may be a client inside a transaction (batch delete). batches = the batch names that exist
 async function prune(db, batches) {
   const rows = (await db.query('SELECT id, is_full, population_scope FROM lite_cohorts')).rows;
   const ids = lost(rows, batches);
   if (ids.length) await db.query('DELETE FROM lite_cohorts WHERE id = ANY($1::bigint[])', [ids]);
+  await keepOneActive(db);
   return ids.length;
 }
 
@@ -65,6 +73,8 @@ async function sync(db, batches) {
     await db.query(`INSERT INTO lite_cohorts (name, description, population_scope, is_full) VALUES ($1, 'All patients of the population', $2, true)
       ON CONFLICT DO NOTHING`, [p.name, p.scope]);
   }
+  // 23505: another request activated one at the same moment, which is all that is wanted
+  try { await keepOneActive(db); } catch (e) { if (e.code !== '23505') throw e; }
 }
 
 // The active cohort, or null. An error is passed on: a query must never silently run on more patients than asked for.
@@ -73,7 +83,7 @@ async function active() {
   return (await pool.query('SELECT id, name, criteria_sql, population_scope FROM lite_cohorts WHERE is_active')).rows[0] || null;
 }
 
-module.exports = { TABLE_SQL, init, populations, lost, prune, sync, active };
+module.exports = { TABLE_SQL, init, populations, lost, keepOneActive, prune, sync, active };
 
 module.exports.selftest = () => {
   const assert = require('assert');

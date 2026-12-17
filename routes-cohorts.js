@@ -5,6 +5,7 @@
 //   PUT    /api/cohorts/:id              same body
 //   POST   /api/cohorts/:id/activate  |  /api/cohorts/:id/deactivate
 //   DELETE /api/cohorts/:id
+// While any cohort exists one is active. Full cohorts cannot be changed, deleted or deactivated.
 const pop = require('./population');
 const store = require('./cohort-store');
 const { checkCohortCriteria } = require('./sql-guard');
@@ -103,14 +104,26 @@ function register(app, readPoolOrGetter, pool) {
   });
 
   route('post', '/api/cohorts/:id/activate', 'Activating the cohort', async req => { await activate(req.params.id); return {}; });
+  // One cohort stays active: turning one off (or deleting the active one) goes back to the full cohort of its population
+  async function removeOrDeactivate(old, remove) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(remove ? 'DELETE FROM lite_cohorts WHERE id = $1' : 'UPDATE lite_cohorts SET is_active = false WHERE id = $1', [old.id]);
+      await store.keepOneActive(client, old.population_scope);
+      await client.query('COMMIT');
+    } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
+  }
   route('post', '/api/cohorts/:id/deactivate', 'Deactivating the cohort', async req => {
-    await pool.query('UPDATE lite_cohorts SET is_active = false WHERE id = $1', [idOf(req.params.id)]);
+    const old = await get(req.params.id);
+    if (old.is_full) throw bad('One cohort is always active: activate another one instead.');
+    await removeOrDeactivate(old, false);
     return {};
   });
   route('delete', '/api/cohorts/:id', 'Deleting the cohort', async req => {
     const old = await get(req.params.id);
     if (old.is_full) throw bad(FULL);
-    await pool.query('DELETE FROM lite_cohorts WHERE id = $1', [old.id]);
+    await removeOrDeactivate(old, true);
     return {};
   });
 }
