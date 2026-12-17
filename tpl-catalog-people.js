@@ -12,14 +12,14 @@ module.exports = [
   {
     id: 'patient-count', version: 1, title: 'Patient count', category: 'Population',
     description: 'How many patients are in the chosen population, optionally limited by recorded gender and age.',
-    unit: 'patients', grain: 'patient', params: filters(),
+    unit: 'patients', grain: 'patient', requires: ['patient'], params: filters(),
     english: 'How many {population} are there[, recorded as {gender}][, {age}]?',
     sql: () => 'SELECT count(DISTINCT patient_id)::int AS patients FROM pop'
   },
   {
     id: 'gender-distribution', version: 1, title: 'Patients by gender', category: 'Demographics',
     description: 'The number and share of patients for each recorded gender.',
-    unit: 'patients', denominator: 'Percentages are of all the patients counted.', grain: 'group', params: filters(),
+    unit: 'patients', denominator: 'Percentages are of all the patients counted.', grain: 'group', requires: ['patient'], params: filters(),
     english: 'What is the gender distribution of {population}[, recorded as {gender}][, {age}]?',
     sql: () => `SELECT coalesce(gender, 'unknown') AS gender, count(DISTINCT patient_id)::int AS patients,
   round(100.0 * count(DISTINCT patient_id) / sum(count(DISTINCT patient_id)) OVER (), 1) AS percent

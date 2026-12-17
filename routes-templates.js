@@ -2,7 +2,9 @@
 // Analytics templates: the catalog and the preview. The browser sends a specification, never SQL; the English question and
 // the SQL are both made from it here. Preview runs nothing.
 //
-//   GET  /api/templates          -> { templates: [{ id, version, title, category, description }] }
+//   GET  /api/templates?batchId= -> { templates: [{ id, version, title, category, description, status, reasons }] }
+//        status: ready | partial | unavailable for the chosen population (tpl-options.js)
+//   GET  /api/templates/capabilities?batchId= -> { capabilities: { population, batches, domains } }
 //   GET  /api/templates/:id      -> { template: { ..., unit, grain, population, params } }
 //   POST /api/templates/preview  { spec } -> { english, sql, values, mode, drilldown, spec, spec_hash, warnings, errors }
 //        A specification that does not check out answers with errors: [{ path, message }] and no SQL.
@@ -18,6 +20,8 @@ const { english } = require('./tpl-english');
 const cohorts = require('./cohort-store');
 const { runQuery } = require('./routes-custom');
 const { normalizeEnrich } = require('./enrich-keys');
+const { verifyReadOnly } = require('./readonly');
+const options = require('./tpl-options');
 
 const DEFINITIONS = [...require('./tpl-catalog-people')];
 const byId = new Map(DEFINITIONS.map(d => [d.id, d]));
@@ -70,6 +74,23 @@ async function run(getPool, body, cohort) {
   return { ...out, english: english(r.spec, def), spec: r.spec, spec_hash: r.spec_hash, values: r.values, warnings: [...r.warnings, ...smallGroups(out.rows)] };
 }
 
+// The population the page has chosen; an active cohort wins. A population with no data gives every template the same reason.
+async function readOnly(getPool, work) {
+  const client = await (await verifyReadOnly(getPool())).connect();
+  try {
+    await client.query('BEGIN READ ONLY');
+    await client.query('SET LOCAL statement_timeout = 60000');
+    return await work(client);
+  } finally { await client.query('ROLLBACK').catch(() => {}); client.release(); }
+}
+
+async function catalog(getPool, batchId, cohort) {
+  let caps = null, why = null;
+  try { caps = await readOnly(getPool, db => options.capabilities(db, batchId, cohort)); }
+  catch (e) { if (!e.status) throw e; why = e.message; }
+  return DEFINITIONS.map(d => ({ ...summary(d), ...(caps ? options.status(d, caps) : { status: 'unavailable', reasons: [why] }) }));
+}
+
 function register(app, getPool) {
   const route = (method, path, what, work) => app[method](path, async (req, res) => {
     res.set('Cache-Control', 'no-store');
@@ -79,7 +100,9 @@ function register(app, getPool) {
       res.status(e.status || 500).json({ success: false, error: e.status ? e.message : what + ' failed' });
     }
   });
-  route('get', '/api/templates', 'Listing templates', () => ({ templates: DEFINITIONS.map(summary) }));
+  route('get', '/api/templates', 'Listing templates', async req => ({ templates: await catalog(getPool, String(req.query.batchId || ''), await cohorts.active()) }));
+  // before /:id, which would take "capabilities" for a template id
+  route('get', '/api/templates/capabilities', 'Reading the data capabilities', async req => ({ capabilities: await readOnly(getPool, async db => options.capabilities(db, String(req.query.batchId || ''), await cohorts.active())) }));
   route('get', '/api/templates/:id', 'Reading a template', req => ({ template: detail(find(req.params.id)) }));
   route('post', '/api/templates/preview', 'Template preview', async req => preview(req.body && req.body.spec, await cohorts.active()));
   route('post', '/api/templates/run', 'Running the template', async req => run(getPool, req.body, await cohorts.active()));
