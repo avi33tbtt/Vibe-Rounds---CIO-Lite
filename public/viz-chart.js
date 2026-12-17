@@ -11,6 +11,8 @@
 //          { type: 'timeline', points: [{ name, start, end }] }                           dates as YYYY-MM-DD
 //          { type: 'sankey', left: [], right: [], links: [{ from, to, value }] }           from and to are positions in left and right
 //          { type: 'bipartite', left: [], right: [], links: [{ from, to, value }] }        two columns of dots joined by lines
+//          { type: 'correlation', x: [], y: [], z: [[-1 to 1 or null]], valueTitle }          a heatmap on a fixed −1 to 1 scale
+//          { type: 'scattermatrix', dims: [names], points: [[value or null for each name]] }  every pair of names plotted against each other
 //          { type: 'upset', sets: [], combos: [{ members: [position in sets], value }] }   bars of combination sizes over a dot matrix
 //
 // Self-test: node public/viz-chart.js --selftest
@@ -20,6 +22,8 @@
   const ACCENT = '#0d6b50', NEGATIVE = '#b42318', MUTED = '#66747d', MAX_LABEL = 36;
   // one hue, light to dark, for amounts
   const SEQUENTIAL = [[0, '#cce3fd'], [0.5, '#519ced'], [1, '#0e3d7e']];
+  // blue below zero, white at zero, orange above
+  const DIVERGING = [[0, '#257de0'], [0.5, '#ffffff'], [1, '#f47230']];
   const STEPS = ['#cce3fd', '#b6d5f8', '#9dc8f7', '#84b9f3', '#6aabf1'];
   const CONFIG = { displaylogo: false, responsive: true, showSendToCloud: false, modeBarButtonsToRemove: ['lasso2d', 'select2d'] };
 
@@ -182,6 +186,19 @@
         link: { source: spec.links.map(l => l.from), target: spec.links.map(l => left.length + l.to), value: spec.links.map(l => l.value), color: 'rgba(102,116,125,0.3)' } }];
       Object.assign(layout, { showlegend: false, height: Math.max(420, 28 * Math.max(left.length, right.length) + 160) });
       layout.margin.b = 92;
+    } else if (spec.type === 'correlation') {
+      // a heatmap on a fixed scale from -1 to 1, with the number in each cell; blank where there are too few patients
+      const x = unique(spec.x), y = unique(spec.y);
+      data = [{ type: 'heatmap', x, y, z: spec.z, zmin: -1, zmax: 1, zmid: 0, colorscale: DIVERGING, xgap: 2, ygap: 2, texttemplate: '%{z}', hoverongaps: false,
+        colorbar: { title: { text: safe(spec.valueTitle || '') } }, hovertemplate: '%{y} · %{x}: %{z}<extra></extra>' }];
+      Object.assign(layout, { showlegend: false, height: Math.max(360, 40 * y.length + 220), xaxis: { type: 'category', tickangle: -35 }, yaxis: { type: 'category', autorange: 'reversed', automargin: true } });
+      layout.margin.b = 170;
+    } else if (spec.type === 'scattermatrix') {
+      // every pair of names plotted against each other; the diagonal and the upper half are left out
+      data = [{ type: 'splom', dimensions: spec.dims.map((d, j) => ({ label: safe(short(d)), values: spec.points.map(p => p[j]) })), diagonal: { visible: false }, showupperhalf: false,
+        marker: { size: 4, color: ACCENT, opacity: 0.5 }, hovertemplate: '%{xaxis.title.text}: %{x}<br>%{yaxis.title.text}: %{y}<extra></extra>' }];
+      Object.assign(layout, { showlegend: false, height: Math.max(520, 150 * spec.dims.length + 120), dragmode: 'select' });
+      layout.margin.b = 92;
     } else if (spec.type === 'bipartite') {
       // two columns of dots, one line for each pair; a thicker line means a higher value, a bigger dot more in total
       const left = spec.left, right = spec.right, rows = Math.max(left.length, right.length, 2), top = Math.max(1, ...spec.links.map(l => l.value));
@@ -306,7 +323,7 @@
 
   // A visualization template's figure specification (from the server) applied to the rows of a run.
   // labels: the column(s) naming a position; group: the column that splits it into series (bar) or rows (heatmap).
-  const MAX_SERIES = 8, MAX_CATEGORIES = 40, MAX_EDGES = 40, MAX_LINKS = 60, MAX_COMBOS = 30;
+  const MAX_SERIES = 8, MAX_CATEGORIES = 40, MAX_EDGES = 40, MAX_LINKS = 60, MAX_COMBOS = 30, MAX_DIMS = 6, MAX_POINTS = 500;
   const text = v => (v === null || v === undefined || v === '' ? 'unknown' : String(v));
   const number = v => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
   // distinct values in the order first seen
@@ -354,6 +371,20 @@
       // labels: [name] or [parent, name]; a treemap has no negative or empty areas
       const items = rows.map(r => ({ name: text(r[labels[labels.length - 1]]), parent: labels.length > 1 ? text(r[labels[0]]) : null, value: number(r[values[0]]) })).filter(i => i.value > 0);
       return { type, items };
+    }
+    if (type === 'correlation') {
+      if (!group) return null;
+      const p = pivot(rows, labels, group, values[0]);
+      const cut = p.x.length > MAX_CATEGORIES || p.y.length > MAX_CATEGORIES;
+      return { type, note: cut ? 'The chart shows the first ' + MAX_CATEGORIES + ' of each axis; the table has all of them.' : undefined, x: p.x.slice(0, MAX_CATEGORIES), y: p.y.slice(0, MAX_CATEGORIES), z: p.z.slice(0, MAX_CATEGORIES).map(r => r.slice(0, MAX_CATEGORIES)), valueTitle };
+    }
+    if (type === 'scattermatrix') {
+      // labels: [name]; group: the point; values: [value]. One row for each value of each point.
+      if (!group) return null;
+      const p = pivot(rows, labels, group, values[0]);
+      const dims = p.x.slice(0, MAX_DIMS), points = p.z.slice(0, MAX_POINTS).map(r => r.slice(0, MAX_DIMS));
+      if (dims.length < 2 || !points.length) return null;
+      return { type, note: p.x.length > MAX_DIMS || p.y.length > MAX_POINTS ? 'The chart shows the first ' + MAX_DIMS + ' names and ' + MAX_POINTS + ' points; the table has all of them.' : undefined, dims, points, valueTitle };
     }
     if (type === 'heatmap') {
       if (!group) return null;
@@ -430,7 +461,7 @@
     return { ...base, labels: rows.map(name), series: values.map(c => ({ name: c, values: rows.map(r => number(r[c])) })) };
   }
 
-  const CHART_TYPES = ['bar', 'line', 'pie', 'donut', 'kpi', 'kpibar', 'pyramid', 'histogram', 'box', 'treemap', 'heatmap', 'range', 'area', 'scatter', 'bullet', 'multiples', 'network', 'timeline', 'sankey', 'events', 'waterfall', 'radar', 'overlay', 'dot', 'venn', 'parallel', 'bipartite', 'upset'];
+  const CHART_TYPES = ['bar', 'line', 'pie', 'donut', 'kpi', 'kpibar', 'pyramid', 'histogram', 'box', 'treemap', 'heatmap', 'range', 'area', 'scatter', 'bullet', 'multiples', 'network', 'timeline', 'sankey', 'events', 'waterfall', 'radar', 'overlay', 'dot', 'venn', 'parallel', 'bipartite', 'upset', 'correlation', 'scattermatrix'];
   const api = { CHART_TYPES, build, fromRows, withBrand, page, fileName, safe, CONFIG, BRAND };
 
   if (typeof document !== 'undefined') {
@@ -563,6 +594,21 @@
     assert.strictEqual(make({ type: 'upset', labels: ['c', 'm'], values: ['n'] }, [{ c: '1', m: 'a', n: 0 }]), null);
     assert.ok(/first 30/.test(make({ type: 'upset', labels: ['c', 'm'], values: ['n'] }, Array.from({ length: 31 }, (_, i) => ({ c: 'c' + i, m: 'a', n: 1 }))).note));
     for (const s of [two, up]) {
+      const f = build(s);
+      assert.strictEqual(f.layout.annotations.filter(a => a.text === BRAND).length, 1, s.type);
+      assert.ok(!JSON.stringify(f).includes('<a '), s.type);
+    }
+    // correlation and scatter matrix (V19c)
+    const grid = [{ a: 'x', b: 'x', n: 1 }, { a: 'x', b: 'y', n: -0.4 }, { a: 'y', b: 'x', n: null }, { a: 'y', b: 'y', n: 1 }];
+    const cor = make({ type: 'correlation', labels: ['b'], group: 'a', values: ['n'] }, grid);
+    assert.deepStrictEqual([cor.x, cor.y, cor.z], [['x', 'y'], ['x', 'y'], [[1, -0.4], [null, 1]]], 'a pair with too few patients stays blank');
+    assert.deepStrictEqual([build(cor).data[0].zmin, build(cor).data[0].zmax], [-1, 1]);
+    assert.strictEqual(make({ type: 'correlation', labels: ['b'], group: 'zz', values: ['n'] }, grid), null);
+    const dots = [{ t: 'a', p: '1', v: 1 }, { t: 'b', p: '1', v: 2 }, { t: evil, p: '1', v: 3 }, { t: 'a', p: '2', v: 4 }, { t: 'b', p: '2', v: 5 }];
+    const sp = make({ type: 'scattermatrix', labels: ['t'], group: 'p', values: ['v'] }, dots);
+    assert.deepStrictEqual([sp.dims.length, sp.points.length, sp.points[1]], [3, 2, [4, 5, null]]);
+    assert.strictEqual(make({ type: 'scattermatrix', labels: ['t'], group: 'p', values: ['v'] }, [{ t: 'a', p: '1', v: 1 }]), null, 'one name cannot be plotted against itself');
+    for (const s of [cor, sp]) {
       const f = build(s);
       assert.strictEqual(f.layout.annotations.filter(a => a.text === BRAND).length, 1, s.type);
       assert.ok(!JSON.stringify(f).includes('<a '), s.type);
