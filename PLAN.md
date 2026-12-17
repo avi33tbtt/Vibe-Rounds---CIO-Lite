@@ -247,3 +247,68 @@ Gap check against [the blueprint](docs/ANALYTICS_TEMPLATES_BLUEPRINT.md): its 25
 | P08 | 24 Charts | line chart for trends, stacked bar for two groupings, histogram |
 | P09 | 5 Logic | include / exclude conditions on any template (the specification has the fields, the compiler refuses them today) |
 | Later | 10, 17, 18, 23 | event sequences, risk strata, diagnostic accuracy, hypothesis tests: need a definition of the data and clinical review first |
+
+## Visualization templates (added 2026-12-17)
+A library of ready-made charts, **added next to** Analytics templates and reusing its engine style: choose a template, set its values from the loaded data, preview, run, and get a chart. Charts are drawn with **Plotly**. Every chart carries a **Vibe Rounds** label and can be **downloaded as HTML**. New code, not a copy. No AI model is needed to run a template.
+
+The catalogue (270 proposed templates, 18 categories) is [docs/VISUALIZATION_TEMPLATES_BLUEPRINT.md](docs/VISUALIZATION_TEMPLATES_BLUEPRINT.md). This section says how to build it; where the two differ, this section wins. It replaces "charts beyond the Output bar chart" under "Not in this round" above, and task P08.
+
+### Plotly
+| Question | Decision |
+|---|---|
+| Package | `plotly.js-strict-dist-min`, exact version pinned in `package.json` (4.3.1 when planned). The strict build is used because `http.js` sends a `script-src` without `unsafe-eval`; the CSP is not loosened |
+| Delivery | Served by the app from `node_modules` at `/vendor/plotly.js` (signed-in users). No CDN: the CSP allows only `'self'`, and patient-data pages should not call third parties |
+| Loading | Loaded the first time a chart is drawn (several MB), so other tabs do not pay for it |
+| Trace types | V01 checks that every type the families need exists in the strict build; a missing one is redrawn with another type or listed under Later |
+| No native Plotly type | Network and bipartite graphs, Venn, UpSet, timelines and journey diagrams are built from `scatter`, `bar` and shapes, with layout computed in our own code. No second chart library |
+
+### Vibe Rounds label
+One function, `withBrand(figure)`, adds a layout annotation "Vibe Rounds" (bottom right, outside the plot area, with margin so it never covers data). It is part of the **figure**, not the page around it, so it is in the on-screen chart, the Plotly PNG button and the HTML download. Every chart is drawn through the one function that calls it (`CioChart.draw`); no other code calls `Plotly.newPlot`. The Output bar chart moves to the same function (V03). Multi-panel dashboards carry the label on every panel.
+
+### Download as HTML
+- Each chart has a **Download HTML** button; a dashboard also downloads as one file.
+- The file is **self-contained**: Plotly (read once from `/vendor/plotly.js`), the figure, and the context are inside it. It opens offline and stays interactive (hover, zoom, legend). Size is about 5 MB.
+- It shows: title, the English question, population / cohort, mode, data as-of date, date made, limitations, small-group warnings, the "not for clinical use" notice, and the Vibe Rounds label.
+- **Only what the chart draws** goes into the file. No SQL, no drill-down case ids, no hidden rows.
+- Data strings are escaped twice: in the embedded JSON (`<` written as `\u003c`) and in chart text, because Plotly reads some HTML tags in labels. A test uses a diagnosis name containing `</script>` and `<a href>`.
+- Patient-level charts (F) identify a patient record. Their download asks for confirmation first.
+
+### Design
+| Question | Decision |
+|---|---|
+| Definitions | Code, one per template, in `viz-catalog-*.js`: `id`, `version`, `title`, `category`, `description`, `requires`, `params`, `source`, `family`, `mapping`, `limitations`, `example` |
+| Data source | `source` is either an existing analytics template id (with fixed settings) or the template's own `sql`, compiled by `tpl-compile.js`. Both run through the same checked, read-only path. The browser sends a specification, never SQL |
+| Mapping | `mapping` names result columns (x, y, series, group, value, low, high). The server returns `columns`, `rows` and `figure_spec`; the browser builds the Plotly figure |
+| Renderer families | metric, cartesian, distribution, temporal, matrix, hierarchical, flow, network, statistical, composite. A new template adds a definition, not a chart implementation |
+| Large data | Histograms, box plots and densities use bins and quartiles computed in SQL; raw values are not sent in bulk. Category charts show the top N and say what was left out |
+| Privacy | Same rules as analytics templates: scope and active cohort, small-group warning under 5, missing means unknown |
+| Availability | Each template shows ready, partial or unavailable from the loaded data (`tpl-options.js`), with the reason |
+| Honesty | A template whose data or analytic does not exist is listed as unavailable and is never drawn from a stand-in |
+
+### Files and API
+```
+viz-catalog-*.js      definitions, one file per category group
+viz-compile.js        specification -> source run + figure_spec (self-test)
+routes-viz.js         catalog, preview, run
+public/viz-chart.js   CioChart: Plotly loading, families, withBrand, HTML download
+public/viz.js         the "Visualization templates" section
+```
+| Method and path | Does |
+|---|---|
+| `GET /vendor/plotly.js` | The pinned Plotly file |
+| `GET /api/viz/templates?batchId=` | Catalog with status per template |
+| `GET /api/viz/templates/:id` | Definition and parameter schema |
+| `POST /api/viz/preview` | `{ spec }` to the English question, SQL and warnings. Runs nothing |
+| `POST /api/viz/run` | `{ spec }` to the run result plus `figure_spec` |
+
+The section sits on the Analytics tab after **Analytics templates**. Results are added to **Output** like other runs, and the specification is kept with them, so saved sessions and uploaded outputs redraw the chart.
+
+### Waiting for data or analytics (not built until the need is met)
+- M Disease progression: needs a clinician-agreed definition of stages, severity and states.
+- O Statistical: needs survival, regression and model analytics to run first.
+- P Research and evidence: needs study and literature data the app does not import.
+- Q Knowledge and connectome: needs a symptom and concept knowledge source.
+- Single templates elsewhere with the same problem (for example data provenance, cost by diagnosis without claim links) are marked unavailable in their task.
+
+### Not in this round
+Cross-filtering between charts, a free-form dashboard builder, AI-chosen or AI-generated charts, PDF and SVG export buttons, saved chart configurations.
