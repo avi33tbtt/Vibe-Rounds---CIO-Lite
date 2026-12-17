@@ -30,7 +30,7 @@ const { verifyReadOnly } = require('./readonly');
 const options = require('./tpl-options');
 const { load: loadRanges } = require('./routes-ranges');
 
-const CATALOG = [...require('./tpl-catalog-people'), ...require('./tpl-catalog-diagnoses'), ...require('./tpl-catalog-tests'), ...require('./tpl-catalog-treatments'), ...require('./tpl-catalog-care'), ...require('./tpl-catalog-claims'), ...require('./tpl-catalog-quality'), ...require('./tpl-catalog-ranges'), ...require('./tpl-catalog-patterns'), ...require('./tpl-catalog-medications'), ...require('./tpl-catalog-multimorbidity'), ...require('./tpl-catalog-utilization')];// Every template can be run on the patients with one diagnosis (population cohort_type 'diagnosis'), except those that
+const CATALOG = [...require('./tpl-catalog-people'), ...require('./tpl-catalog-diagnoses'), ...require('./tpl-catalog-tests'), ...require('./tpl-catalog-treatments'), ...require('./tpl-catalog-care'), ...require('./tpl-catalog-claims'), ...require('./tpl-catalog-quality'), ...require('./tpl-catalog-ranges'), ...require('./tpl-catalog-patterns'), ...require('./tpl-catalog-medications'), ...require('./tpl-catalog-multimorbidity'), ...require('./tpl-catalog-utilization'), ...require('./tpl-catalog-quality-care')];// Every template can be run on the patients with one diagnosis (population cohort_type 'diagnosis'), except those that
 // already take their own diagnoses: for them a diagnosis population would say the same thing twice.
 const OWN_DIAGNOSIS = new Set(['patients-with-diagnosis', 'patients-with-two-diagnoses', 'co-occurring-diagnoses', 'cohort-a-vs-b', 'diagnosis-order']);
 const DEFINITIONS = CATALOG.map(d => d.population || OWN_DIAGNOSIS.has(d.id) ? d : { ...d, population: ['all', 'diagnosis'] });

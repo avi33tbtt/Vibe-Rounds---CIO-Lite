@@ -85,6 +85,8 @@ async function checks() {
     'diagnosis-to-medication': { diagnosis: diag(SNOMED, 'X'), item: { domain: 'medication', system: null, code: 'none' } }, 'diagnosis-to-test': { diagnosis: diag(SNOMED, 'X'), item: test(LOINC, '2339-0') },
     'medication-trend': { medication: { domain: 'medication', system: null, code: 'none' } }, 'medication-duration': { medication: { domain: 'medication', system: null, code: 'none' } },
     'medications-with-without-diagnosis': { diagnosis: diag(SNOMED, 'X') },
+    'overdue-test': { diagnosis: diag(SNOMED, 'X'), measure: test(LOINC, '2339-0') }, 'follow-up-visit': { diagnosis: diag(SNOMED, 'X') },
+    'pathway-funnel': { diagnosis: diag(SNOMED, 'X'), measure: test(LOINC, '2339-0'), medication: { domain: 'medication', system: null, code: 'none' } },
     'diagnosis-order': { diagnosis_a: diag(SNOMED, 'X'), diagnosis_b: diag(SNOMED, 'all') } };
   const { DEFINITIONS } = require('./routes-templates');
   const both = {}, failed = [];
@@ -202,6 +204,16 @@ async function checks() {
   assert.deepStrictEqual(await again(31), [['no repeat visit', 1], ['repeat visit', 1]]);
   assert.deepStrictEqual((await pat('procedure-trend')).map(r => [r.period, r.records]), [['2025-01', 2]]);
   assert.deepStrictEqual((await pat('tests-by-encounter-type')).map(r => [r.type, r.results, r.patients]), [['IMP', 1, 1], ['no encounter on that date', 3, 2]]);
+  // overdue: R is q1 and q2, both last tested 2025-03-01; the data ends 2025-06-01 (q1's second R record)
+  const due = async (months, t = 'pat') => (await pat('overdue-test', { diagnosis: R, measure: test(LOINC, t), months })).map(r => [r.status, r.patients]);
+  assert.deepStrictEqual(await due(12), [['1 up to date', 2]]);
+  assert.deepStrictEqual(await due(2), [['2 overdue', 2]]);
+  assert.deepStrictEqual(await due(2, 'none'), [['3 none recorded', 2]]);
+  // q1 is seen 4 days after 2025-01-01; q2 (diagnosed 2025-02-01) is first seen 28 days later
+  const fu = async days => (await pat('follow-up-visit', { diagnosis: R, days })).map(r => [r.status, r.patients]);
+  assert.deepStrictEqual(await fu(30), [['1 visit recorded', 2]]);
+  assert.deepStrictEqual(await fu(7), [['1 visit recorded', 1], ['2 no visit recorded', 1]]);
+  assert.deepStrictEqual((await pat('pathway-funnel', { diagnosis: R, measure: test(LOINC, 'pat'), medication: m111 })).map(r => [r.step, r.patients]), [['1 diagnosis', 2], ['2 then the test', 2], ['3 then the medication', 1]]);
   const count = await run('patient-count');
   assert.strictEqual(count.rows[0].patients, MANY);
   assert.strictEqual(count.drilldown.rows[0].ids.length, count.drilldown.cap);
