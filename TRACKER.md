@@ -75,7 +75,6 @@ Read that section first; open the blueprint only for the part a task names. Ever
 **Saving your own**
 
 **Rest of the catalog**
-- [ ] T06c (S) Co-occurring diagnoses; cohort A vs B
 - [ ] T06d (S) Payer distribution; claims use and amounts (check the claim fields first)
 - [ ] T06e (S) Missingness of supported fields; date coverage and resource counts
 - [ ] T06f (S) Abnormal / high / low results using the Reference ranges (range source shown)
