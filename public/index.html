@@ -272,6 +272,20 @@
       <div id="savedList"></div>
       <div id="savedStatus" class="status-output" role="status"></div>
     </details>
+    <details class="card" id="tpPanel">
+      <summary>Analytics templates</summary>
+      <p class="an-muted">Ready-made questions on the chosen population (or the active cohort). Set the values and check the question and its SQL before you run it. No AI model is used.</p>
+      <div class="form-grid"><label>Template<select id="tpPick"><option value="">Select a template…</option></select></label></div>
+      <p id="tpAbout" class="an-muted"></p>
+      <div id="tpControls" class="form-grid"></div>
+      <div id="tpPreview" hidden>
+        <p><strong id="tpEnglish"></strong></p>
+        <pre id="tpSql"></pre>
+        <p id="tpValues" class="an-muted"></p>
+      </div>
+      <div class="btn-row"><button type="button" id="tpRun" class="btn-primary" disabled>Run template</button></div>
+      <div id="tpStatus" class="status-output" role="status"></div>
+    </details>
     <details class="card" id="cqPanel">
       <summary>Ask in plain English</summary>
       <p class="an-muted">The AI model (see AI settings) writes a read-only query from your question. It gets the question, the table layout and demo codes, not patient records. Do not type patient identifiers into the question.</p>
@@ -309,7 +323,7 @@
     </details>
     <details class="card" id="outputSection" open>
       <summary>Output <span id="outCount" class="an-muted"></span></summary>
-      <p class="an-muted">Every plain-English run appears here with its population, method, date and time. Newest on top.</p>
+      <p class="an-muted">Every plain-English and template run appears here with its population, method, date and time. Newest on top.</p>
       <div class="btn-row">
         <button type="button" id="outCharts" title="Hide or show the charts of every run">Hide all charts</button>
         <button type="button" id="outTables" title="Hide or show the tables of every run">Hide all tables</button>
@@ -371,6 +385,7 @@
 <script src="/output.js"></script>
 <script src="/compare.js"></script>
 <script src="/custom.js"></script>
+<script src="/templates.js"></script>
 <script src="/patients.js"></script>
 <script src="/population.js"></script>
 <script src="/enrich.js"></script>

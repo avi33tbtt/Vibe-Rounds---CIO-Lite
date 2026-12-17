@@ -156,6 +156,9 @@
     });
     if (run.sql) {
       tools.append(window.CioSaved ? CioSaved.copyButton(() => run.sql) : el('span'));
+    }
+    // A template query holds $1, $2 … in place of its values, so as a saved query it could never run again
+    if (run.sql && !/\$\d/.test(run.sql)) {
       const sv = el('button', 'Save query', 'btn-small');
       sv.type = 'button';
       sv.title = 'Keep this query in Saved queries';
