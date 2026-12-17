@@ -92,7 +92,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 Read that section first; open [the blueprint](docs/VISUALIZATION_TEMPLATES_BLUEPRINT.md) only for the numbers a task names. Every task ends with `node --check`, the module's `--selftest`, and for templates a run on PostgreSQL with synthetic data and a look at the chart in a browser (label present, HTML download opens offline). A template the data cannot support is listed as unavailable with the reason, and noted when the task is archived. If a task is too big for one session, split it here first.
 
 **Foundation**
-- [ ] V05 (S) `public/viz.js` section, Output integration, saved and uploaded runs redraw
 - [ ] V06 (S) Histogram, box, grouped and stacked bar, treemap, heatmap
 
 **Test data** (see PLAN.md "Synthetic data for testing the charts")

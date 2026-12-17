@@ -2,7 +2,7 @@
 // Output section on the Analytics tab: every run is kept here as a card with its table and chart, newest on top.
 // Follows #outputSection of VibeRounds-Clinical-Analytics-App (index.html). Run and data text is only ever set with textContent.
 (function () {
-  const MAX_BARS = 30;
+  const MAX_BARS = 30, MAX_POINTS = 200;   // rows drawn: any run, a visualization template
   const $ = id => document.getElementById(id);
   const runs = [];
   let seq = 0;
@@ -61,9 +61,16 @@
       'Run ' + new Date(run.ranAt).toLocaleString(), 'File made ' + new Date().toLocaleString()];
     if (run.enrich) facts.push(run.enrich);
     const notes = [...(run.warnings || [])];
-    if (cut) notes.push('The chart shows the first ' + MAX_BARS + ' of ' + run.rows.length + ' rows.');
+    if (cut) notes.push('The chart shows the first ' + (run.figure ? MAX_POINTS : MAX_BARS) + ' of ' + run.rows.length + ' rows.');
     if (run.truncated) notes.push('The query result was cut at ' + run.rows.length + ' rows.');
-    return { title: run.title + ' (' + key + ')', question: run.template ? run.template.english : '', facts, notes };
+    return { title: run.title + (key ? ' (' + key + ')' : ''), question: run.template ? run.template.english : '', facts, notes };
+  }
+
+  // A visualization run says how it is to be drawn. Also read from uploaded files, so every field is checked.
+  function figureOf(f) {
+    if (!f || typeof f !== 'object' || !['bar', 'line', 'pie', 'donut', 'kpi'].includes(f.type)) return null;
+    const names = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string').slice(0, 20) : []);
+    return { type: f.type, labels: names(f.labels), values: names(f.values), horizontal: !!f.horizontal, valueTitle: str(f.valueTitle, 200) };
   }
 
   function chart(run) {
@@ -72,25 +79,29 @@
     let labels = run.columns.filter(c => !numeric(c));
     if (!labels.length) labels = run.columns.slice(0, 1);
     const values = run.columns.filter(c => !labels.includes(c) && numeric(c));
-    if (!values.length || !run.rows.length) return null;
+    if (!run.rows.length || (!run.figure && !values.length)) return null;
 
     const box = el('div', undefined, 'run-chart'), pick = el('select'), plot = el('div', undefined, 'run-plot');
     values.forEach(c => pick.append(new Option(c, c)));
     const label = el('label', 'Chart value ', 'an-muted');
     label.append(pick);
-    const cut = run.rows.length > MAX_BARS;
+    const shownRows = run.figure ? MAX_POINTS : MAX_BARS, cut = run.rows.length > shownRows;
+    const own = run.figure && CioChart.fromRows(run.figure, run.columns, run.rows.slice(0, shownRows));
     const spec = () => {
+      if (own) return own;
       const key = pick.value, rows = run.rows.slice(0, MAX_BARS);
       return { type: 'bar', horizontal: true, valueTitle: key, labels: rows.map(r => labels.map(c => cell(r[c])).join(' · ')),
         series: [{ name: key, values: rows.map(r => Number(r[key]) || 0) }] };
     };
+    if (!own && !values.length) return null;
+    label.hidden = !!own;
     const draw = () => CioChart.draw(plot, spec());
     const get = el('button', 'Download HTML', 'btn-small');
     get.type = 'button';
     get.addEventListener('click', async () => {
       if (run.columns.some(c => IDENTIFIES.test(c)) && !confirm('This chart may identify patients. The downloaded file leaves the app’s sign-in protection. Download it?')) return;
       get.disabled = true;
-      try { await CioChart.download(spec(), contextOf(run, pick.value, cut)); }
+      try { await CioChart.download(spec(), contextOf(run, own ? '' : pick.value, cut)); }
       catch (e) { say('error', 'Could not download the chart: ' + e.message); }
       get.disabled = false;
     });
@@ -99,7 +110,7 @@
     const tools = el('div', undefined, 'run-tools');
     tools.append(label, get);
     box.append(tools, plot);
-    if (cut) box.append(el('p', 'Chart shows the first ' + MAX_BARS + ' rows; the table has all of them.', 'an-muted'));
+    if (cut) box.append(el('p', 'Chart shows the first ' + shownRows + ' rows; the table has all of them.', 'an-muted'));
     return box;
   }
 
@@ -278,6 +289,7 @@
       hide: { charts: hidden.charts, tables: hidden.tables },   // a new run follows the 'all' switches
       enrich: enrichText(result.scope.enrich),
       template: templateOf(result),
+      figure: figureOf(result.figure_spec),
       warnings: warningsOf([...new Set([...(result.limitations || []), ...(result.warnings || [])])])
     };
     run.el = card(run);
@@ -294,7 +306,7 @@
   const str = (v, max) => String(v == null ? '' : v).slice(0, max);
 
   // The runs as saved in a file or a session: newest first, with no case IDs
-  const serialize = () => runs.map(r => ({ n: r.n, title: r.title, ran_at: r.ranAt, mode: r.mode, sql: r.sql, patients: r.patients, population: r.population, as_of: r.asOf, enrich: r.enrich || undefined, ...(r.template || {}), warnings: r.warnings.length ? r.warnings : undefined, columns: r.columns, rows: r.rows, truncated: r.truncated }));
+  const serialize = () => runs.map(r => ({ n: r.n, title: r.title, ran_at: r.ranAt, mode: r.mode, sql: r.sql, patients: r.patients, population: r.population, as_of: r.asOf, enrich: r.enrich || undefined, ...(r.template || {}), warnings: r.warnings.length ? r.warnings : undefined, figure_spec: r.figure || undefined, columns: r.columns, rows: r.rows, truncated: r.truncated }));
 
   function download() {
     const data = { format: FORMAT, version: 1, exported_at: new Date().toISOString(), run_count: runs.length, runs: serialize() };
@@ -308,7 +320,7 @@
     const columns = r.columns.map(c => str(c, 200));
     const rows = r.rows.filter(x => x && typeof x === 'object' && !Array.isArray(x)).slice(0, 10000);
     const patients = Number(r.patients), when = new Date(r.ran_at);
-    return { result: { ...templateOf(r), warnings: r.warnings, title: str(r.title || 'Run', 200), mode: ['v1', 'v2', 'v3', 'v4', 'v5'].includes(r.mode) ? r.mode : 'v2', sql: typeof r.sql === 'string' ? r.sql.slice(0, 8000) : '', columns, rows, truncated: !!r.truncated,
+    return { result: { ...templateOf(r), warnings: r.warnings, figure_spec: r.figure_spec, title: str(r.title || 'Run', 200), mode: ['v1', 'v2', 'v3', 'v4', 'v5'].includes(r.mode) ? r.mode : 'v2', sql: typeof r.sql === 'string' ? r.sql.slice(0, 8000) : '', columns, rows, truncated: !!r.truncated,
       scope: { patients: Number.isFinite(patients) ? patients : 0, batches: [str(r.population, 300)], asOf: str(r.as_of, 40), enrich: str(r.enrich, 300) } },
       meta: { ranAt: isNaN(when) ? new Date().toISOString() : when.toISOString(), tag: 'uploaded', append: true } };
   }

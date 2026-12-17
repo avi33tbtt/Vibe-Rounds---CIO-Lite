@@ -90,7 +90,16 @@
 
   const fileName = title => 'vibe-rounds-' + (String(title).replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'chart') + '.html';
 
-  const api = { build, withBrand, page, fileName, safe, CONFIG, BRAND };
+  // A visualization template's figure specification (from the server) applied to the rows of a run
+  function fromRows(figure, columns, rows) {
+    const values = figure.values.filter(c => columns.includes(c)), labels = figure.labels.filter(c => columns.includes(c));
+    if (!values.length) return null;
+    return { type: figure.type, horizontal: !!figure.horizontal, valueTitle: figure.valueTitle,
+      labels: rows.map(r => labels.map(c => (r[c] === null || r[c] === undefined ? 'unknown' : String(r[c]))).join(' · ')),
+      series: values.map(c => ({ name: c, values: rows.map(r => Number(r[c]) || 0) })) };
+  }
+
+  const api = { build, fromRows, withBrand, page, fileName, safe, CONFIG, BRAND };
 
   if (typeof document !== 'undefined') {
     let loading = null;
@@ -164,6 +173,9 @@
     const html = page({ type: 'bar', labels: [evil], series: [{ name: evil, values: [1] }] }, { title: evil, question: evil, facts: [evil], notes: [evil] }, 'var s="</script>";');
     assert.strictEqual(html.match(/<\/script>/g).length, 2, 'only the two real script ends');
     assert.ok(!html.includes('<a href') && html.includes(BRAND) && html.includes('not for clinical use'));
+    const made = api.fromRows({ type: 'donut', labels: ['g'], values: ['n'] }, ['g', 'n'], [{ g: null, n: '4' }]);
+    assert.deepStrictEqual([made.labels, made.series[0].values], [['unknown'], [4]]);
+    assert.strictEqual(api.fromRows({ type: 'bar', labels: [], values: ['zz'] }, ['n'], []), null);
     console.log('viz-chart self-test passed');
   }
 })(typeof window !== 'undefined' ? window : globalThis);

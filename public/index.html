@@ -341,6 +341,24 @@
       <label class="pe-check"><input type="checkbox" id="tpDrill"> Drill down: also list the case IDs behind each group count</label>
       <div id="tpStatus" class="status-output" role="status"></div>
     </details>
+    <details class="card" id="vzPanel">
+      <summary>Visualization templates</summary>
+      <p class="an-muted">Ready-made charts on the chosen population (or the active cohort). Every chart carries the Vibe Rounds label and can be downloaded as HTML. No AI model is used.</p>
+      <input type="search" id="vzSearch" class="tp-search" placeholder="Search by name, question or category…" aria-label="Search visualization templates">
+      <div id="vzCats" class="btn-row" role="group" aria-label="Category"></div>
+      <p id="vzCount" class="an-muted" role="status"></p>
+      <div id="vzList" class="tp-list"></div>
+      <section id="vzAbout" class="tp-about" aria-live="polite" hidden></section>
+      <div id="vzControls" class="form-grid"></div>
+      <div id="vzPreview" hidden>
+        <p><strong id="vzEnglish"></strong></p>
+        <pre id="vzSql"></pre>
+        <p id="vzValues" class="an-muted"></p>
+      </div>
+      <div class="btn-row"><button type="button" id="vzRun" class="btn-primary" disabled>Draw chart</button></div>
+      <label class="pe-check"><input type="checkbox" id="vzDrill"> Drill down: also list the case IDs behind each group count</label>
+      <div id="vzStatus" class="status-output" role="status"></div>
+    </details>
     <details class="card" id="cxPanel">
       <summary>Context suggestions (AI)</summary>
       <p class="an-muted">Pick a diagnosis. The AI model set in AI settings suggests related data to look at (elements) and ordered analyses (pathways). It receives the diagnosis and the list of built-in templates, no patient data and no counts.</p>

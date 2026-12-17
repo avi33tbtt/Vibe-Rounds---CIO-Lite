@@ -60,6 +60,10 @@ On the **Analytics** tab, open **Analytics templates** to ask a ready-made quest
 
 Developers: each `tpl-*.js` and routes module has `node <file> --selftest`; `test-templates-hard.js` runs every template on hand-made hard data (set `TEST_DATABASE_URL` to an empty PostgreSQL database).
 
+## Visualization templates
+
+On the **Analytics** tab, open **Visualization templates**: choose a chart, set its values and press **Draw chart**. It is added to **Output** with its table, the **Vibe Rounds** label and **Download HTML**; saved sessions and uploaded output files redraw it. The first two templates are in (patient count by gender, patients by birth year); the rest of the 270 planned ones are in TRACKER.md.
+
 ## Context suggestions (AI)
 
 On the **Analytics** tab, open **Context suggestions**, search for a condition or finding (diagnoses, and coded findings recorded as observations; or type any term, such as fever, whose runs then cover all patients) and press **Suggest elements and pathways**. It uses the AI provider under **AI settings**.

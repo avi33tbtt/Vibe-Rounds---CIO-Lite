@@ -5,8 +5,12 @@
 // statistics), period (last N days / months / years, or from-to dates). Lists come from GET /api/templates/options and are
 // loaded again, with the choices kept, when the population or the active cohort changes. The page sends a specification,
 // never SQL. The result goes to the Output section. Data text is only ever set with textContent.
-(function () {
-  const $ = id => document.getElementById(id);
+// The same panel serves Visualization templates: CioTemplatePanel({ prefix, base, save, tag }) is mounted once per section,
+// on element ids that start with its prefix. save = the section has "Your templates".
+window.CioTemplatePanel = function (config) {
+  const stubs = {};
+  // ids written as tp… belong to this panel; a section without saving has no save controls, so those are stand-ins
+  const $ = id => { const real = id.replace(/^tp/, config.prefix); return document.getElementById(real) || stubs[real] || (stubs[real] = document.createElement('input')); };
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
   const say = (kind, text) => { $('tpStatus').className = 'status-output ' + kind; $('tpStatus').textContent = text; };
   // which option list fills a "value" parameter (a rule can name its own with `source`)
@@ -266,7 +270,7 @@
     const badNumber = [...$('tpControls').querySelectorAll('input[type=number]')].find(i => i.validity.badInput);
     if (badNumber) { clearPreview(); return say('error', (badNumber.dataset.label || 'The value') + ' must be a number.'); }
     try {
-      const d = await api('/api/templates/preview', { spec: spec() });
+      const d = await api(config.base + '/preview', { spec: spec() });
       if (mine !== latest) return;
       if (d.errors.length) { clearPreview(); return say('error', d.errors.map(e => e.message + ' (' + e.path.replace('parameters.', '') + ')').join(' ')); }
       $('tpEnglish').textContent = d.english;
@@ -339,7 +343,7 @@
     const again = $('tpList').querySelector('[data-id="' + id + '"]');
     if (again) again.focus();
     try {
-      const d = await api('/api/templates/' + encodeURIComponent(id));
+      const d = await api(config.item + encodeURIComponent(id));
       if (mine !== picked) return;
       template = d.template;
       await configure();
@@ -350,7 +354,7 @@
   async function loadCatalogue() {
     const mine = ++loads;
     try {
-      const d = await api('/api/templates?batchId=' + encodeURIComponent($('cqBatch').value || ''));
+      const d = await api(config.list + '?batchId=' + encodeURIComponent($('cqBatch').value || ''));
       if (mine !== loads) return false;
       catalogue = d.templates;
       drawLibrary(); drawAbout();
@@ -457,8 +461,8 @@
     say('info', 'Running…');
     try {
       const population = $('cqBatch').value;
-      const result = await api('/api/templates/run', { spec: spec(), drilldown: $('tpDrill').checked });
-      CioOutput.addRun(result, { scopeKey: population, tag: 'template' });
+      const result = await api(config.base + '/run', { spec: spec(), drilldown: $('tpDrill').checked });
+      CioOutput.addRun(result, { scopeKey: population, tag: config.tag });
       say('success', [result.rows.length + (result.rows.length === 1 ? ' row' : ' rows') + ' added to Output below.', ...result.warnings].join(' '));
     } catch (e) { say('error', 'Error: ' + e.message); }
     running = false; setReady(ready);
@@ -474,5 +478,7 @@
   document.addEventListener('population-changed', refresh);
   $('cqBatch').addEventListener('change', refresh);
   setReady(false);
-  loadCatalogue().then(loadMine);
-})();
+  loadCatalogue().then(() => { if (config.save) loadMine(); });
+};
+CioTemplatePanel({ prefix: 'tp', base: '/api/templates', list: '/api/templates', item: '/api/templates/', save: true, tag: 'template' });
+CioTemplatePanel({ prefix: 'vz', base: '/api/viz', list: '/api/viz/templates', item: '/api/viz/templates/', save: false, tag: 'visualization' });
