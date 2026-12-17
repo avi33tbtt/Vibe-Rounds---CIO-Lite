@@ -355,6 +355,10 @@ function generateBundle(opts = {}) {
   const o = { count: 100, seed: 42, years: 8, endDate: new Date(), ...opts };
   o.count = clamp(parseInt(o.count, 10) || 100, 1, 5000);
   o.years = clamp(parseInt(o.years, 10) || 8, 1, 20);
+  // Slice: only patients from..from+size-1 are kept, so a large set can be made and imported in pieces without holding it all
+  // in memory. Every patient before the slice is still drawn, so each patient is the same as in one whole run.
+  const from = clamp(parseInt(o.from, 10) || 1, 1, o.count);
+  const last = o.size ? Math.min(o.count, from + clamp(parseInt(o.size, 10) || 1, 1, 5000) - 1) : o.count;
   const end = +new Date(o.endDate);
   const rng = mulberry32(hashSeed(o.seed));
   const rnd = () => rng();
@@ -377,7 +381,8 @@ function generateBundle(opts = {}) {
 
   const stats = { immunizations: 0, deceased: 0, patients: 0, conditions: 0, encounters: 0, observations: 0, medications: 0, procedures: 0, allergies: 0 };
 
-  for (let n = 1; n <= o.count; n++) {
+  for (let n = 1; n <= last; n++) {
+    const mark = entries.length, before = n < from ? { ...stats } : null;
     // ---------- demographics ----------
     const female = rnd() < 0.51;
     const r = rnd();
@@ -695,6 +700,7 @@ function generateBundle(opts = {}) {
         }
       }
     }
+    if (before) { entries.length = mark; Object.assign(stats, before); }   // before the slice: drawn, not kept
   }
 
   // Enrichment (off by default; own random streams per patient, applied before the inpatient pass so new stays get detail too).
@@ -713,7 +719,7 @@ function generateBundle(opts = {}) {
 
   // Messy-data mode (off by default): corrupt a copy of the story with realistic defects, using its own random stream.
   const messy = o.messy === true || /^(1|true|on|yes)$/i.test(String(o.messy));
-  const messyInfo = messy ? applyMess(entries, rng2('messy'), { end, seed: o.seed }) : null;
+  const messyInfo = messy ? applyMess(entries, rng2(from > 1 ? 'messy:' + from : 'messy'), { end, seed: o.seed }) : null;
 
   // Uncoded mode (off by default): strip the codes of the enrichment domains after everything else, leaving free text only.
   const uncodedMode = /^(partial|all|dx_only)$/i.test(String(o.uncoded)) ? String(o.uncoded).toLowerCase() : 'none';
@@ -724,7 +730,7 @@ function generateBundle(opts = {}) {
 
   return {
     bundle: { resourceType: 'Bundle', type: 'collection', meta: { tag: [{ code: 'synthetic', display: 'Synthetic data - not real patients' }] }, entry: entries },
-    summary: { ...stats, resources: entries.length, seed: o.seed, years: o.years, endDate: isoDate(end), ...(enrich ? { enrich: enrichInfo } : {}), ...(inpatient ? { inpatient: inpatientInfo } : {}), ...(messy ? { messy: messyInfo } : {}), ...(uncodedInfo ? { uncoded: uncodedInfo } : {}), ...(insuranceInfo ? { insurance: insuranceInfo } : {}) },
+    summary: { ...stats, ...(o.size ? { slice: { from, to: last, count: o.count } } : {}), resources: entries.length, seed: o.seed, years: o.years, endDate: isoDate(end), ...(enrich ? { enrich: enrichInfo } : {}), ...(inpatient ? { inpatient: inpatientInfo } : {}), ...(messy ? { messy: messyInfo } : {}), ...(uncodedInfo ? { uncoded: uncodedInfo } : {}), ...(insuranceInfo ? { insurance: insuranceInfo } : {}) },
   };
 }
 

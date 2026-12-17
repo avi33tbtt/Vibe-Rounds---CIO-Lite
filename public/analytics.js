@@ -5,19 +5,32 @@
   const $ = id => document.getElementById(id);
   const status = $('synStatus'), buttons = [$('synImportBtn'), $('synDownloadBtn')];
   const CHUNK = 5000;   // entries per import request, as on the Import data tab
+  const SLICE = 100;    // patients generated per request, so a small server never holds the whole set in memory
+  const WAITS = [5, 10, 20, 30, 45];   // seconds between tries while the server restarts (generating and importing are safe to repeat)
   const say = (kind, text) => { status.className = 'status-output ' + kind; status.textContent = text; };
 
   async function post(url, body) {
-    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    if (r.status === 401) { location.href = '/login'; throw new Error('Signed out.'); }
-    const d = await r.json().catch(() => null);
-    if (!r.ok || !d || !d.success) throw new Error((d && (d.details || d.error)) || 'HTTP ' + r.status);
-    return d;
+    for (let i = 0; ; i++) {
+      let r = null, failed = null;
+      try { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
+      catch (e) { failed = e; }
+      if (failed || [502, 503, 504].includes(r.status)) {
+        if (i >= WAITS.length) throw failed || new Error('HTTP ' + r.status);
+        say('info', 'The server did not answer; trying again in ' + WAITS[i] + ' seconds…');
+        await new Promise(done => setTimeout(done, WAITS[i] * 1000));
+        continue;
+      }
+      if (r.status === 401) { location.href = '/login'; throw new Error('Signed out.'); }
+      const d = await r.json().catch(() => null);
+      if (!r.ok || !d || !d.success) throw new Error((d && (d.details || d.error)) || 'HTTP ' + r.status);
+      return d;
+    }
   }
 
-  function download(name, bundle) {
+  // parts: the bundle's JSON text in pieces, so the browser does not build one huge string
+  function download(name, parts) {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(bundle)], { type: 'application/json' }));
+    a.href = URL.createObjectURL(new Blob(parts, { type: 'application/json' }));
     a.download = name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -31,28 +44,41 @@
     buttons.forEach(b => { b.disabled = true; });
     let sent = 0;
     try {
-      say('info', 'Generating synthetic data…');
-      const g = await post('/api/synthetic/generate', {
+      const settings = {
         count: $('synCount').value, years: $('synYears').value, seed: $('synSeed').value || 42,
         messy: $('synMessy').checked, inpatient: $('synInpatient').checked, enrich: $('synEnrich').checked,
         uncoded: $('synUncoded').value, insurance: $('synInsurance').checked,
         payerMix: $('synPayerMix').value, uninsuredPct: $('synUninsured').value
-      });
-      const s = g.summary;
-      const made = ['patients', 'conditions', 'observations', 'medications', 'encounters', 'procedures', 'immunizations', 'allergies']
-        .map(k => s[k].toLocaleString() + ' ' + k).join(', ') + (s.insurance ? ', ' + s.insurance.claims.toLocaleString() + ' claims' : '');
-      if (downloadOnly) {
-        download('synthetic_fhir_seed' + s.seed + '.json', g.bundle);
-        return say('success', 'Downloaded ' + made + '. The file can also be loaded on the Import data tab.');
+      };
+      const KINDS = ['patients', 'conditions', 'observations', 'medications', 'encounters', 'procedures', 'immunizations', 'allergies'];
+      const total = Object.fromEntries(KINDS.map(k => [k, 0])), parts = [];
+      let claims = null, skipped = 0, table = '', seed = settings.seed, count = 1;
+      for (let from = 1; from <= count; from += SLICE) {
+        say('info', from === 1 ? 'Generating synthetic data…' : 'Generating patients ' + from + ' onwards of ' + count + '…');
+        const g = await post('/api/synthetic/generate', { ...settings, from, size: SLICE });
+        const s = g.summary, entries = g.bundle.entry;
+        count = s.slice.count;                 // the server's own limit on the number of patients
+        seed = s.seed;
+        settings.endDate = s.endDate;          // every slice uses the same end date, also across midnight
+        for (const k of KINDS) total[k] += s[k];
+        if (s.insurance) claims = (claims || 0) + s.insurance.claims;
+        if (downloadOnly) {
+          if (!parts.length) parts.push(JSON.stringify({ ...g.bundle, entry: [] }).replace(/\]\}$/, ''));
+          parts.push((from === 1 ? '' : ',') + entries.map(e => JSON.stringify(e)).join(','));
+          continue;
+        }
+        for (let off = 0; off < entries.length; off += CHUNK) {
+          say('info', 'Importing patients ' + from + '–' + s.slice.to + ' of ' + count + ' (' + sent.toLocaleString() + ' resources so far)…');
+          const d = await post('/api/import-fhir', { batchId: batch, bundle: { resourceType: 'Bundle', type: 'collection', entry: entries.slice(off, off + CHUNK) } });
+          sent += Math.min(CHUNK, entries.length - off);
+          skipped += d.imported.skipped || 0;
+          table = d.batchSuffix;
+        }
       }
-      const entries = g.bundle.entry;
-      let skipped = 0, table = '';
-      for (let off = 0; off < entries.length; off += CHUNK) {
-        say('info', 'Importing ' + off.toLocaleString() + ' of ' + entries.length.toLocaleString() + ' resources…');
-        const d = await post('/api/import-fhir', { batchId: batch, bundle: { resourceType: 'Bundle', type: 'collection', entry: entries.slice(off, off + CHUNK) } });
-        sent = Math.min(off + CHUNK, entries.length);
-        skipped += d.imported.skipped || 0;
-        table = d.batchSuffix;
+      const made = KINDS.map(k => total[k].toLocaleString() + ' ' + k).join(', ') + (claims === null ? '' : ', ' + claims.toLocaleString() + ' claims');
+      if (downloadOnly) {
+        download('synthetic_fhir_seed' + seed + '.json', [...parts, ']}']);
+        return say('success', 'Downloaded ' + made + '. The file can also be loaded on the Import data tab.');
       }
       say('success', 'Imported batch "' + batch + '" (tables end in _' + table.toLowerCase() + '): ' + made + (skipped ? '. ' + skipped + ' resources skipped.' : '.'));
       if (window.checkDatabase) window.checkDatabase();

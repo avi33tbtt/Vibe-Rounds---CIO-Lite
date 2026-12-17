@@ -3,7 +3,7 @@
 // the page imports the returned bundle through /api/import-fhir. The ABDM format and disease modules are left out.
 const { generateBundle } = require('./synthetic');
 
-const OPTIONS = ['count', 'years', 'messy', 'inpatient', 'enrich', 'uncoded', 'insurance', 'payerMix', 'uninsuredPct', 'pharmacyClaims', 'currency'];
+const OPTIONS = ['count', 'years', 'messy', 'inpatient', 'enrich', 'uncoded', 'insurance', 'payerMix', 'uninsuredPct', 'pharmacyClaims', 'currency', 'from', 'size'];
 
 function register(app) {
   app.post('/api/synthetic/generate', (req, res) => {
