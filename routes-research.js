@@ -17,6 +17,7 @@ const { runQuery } = require('./routes-custom');
 const { buildScope } = require('./custom-views');
 const { verifyReadOnly } = require('./readonly');
 const { catalogForModel } = require('./routes-next-steps');
+const G = require('./research-guide');
 const { load: loadRanges } = require('./routes-ranges');
 
 const PLAN_TRIES = 3, READ_TRIES = 3;
@@ -84,7 +85,9 @@ function register(app, getPool, appPool, opts = {}) {
       const catalog = catalogForModel(await deps.catalog(batchId, cohort), T.DEFINITIONS);
       // json mode is asked for first; some models answer with nothing under it, so later tries go without
       const ask = (messages, json) => llm.request(cfg, messages, { fetchImpl: opts.fetch, timeoutMs: opts.timeoutMs || 90000, temperature: 0.2, json, maxTokens: TOKENS });
-      const ctx = { catalog, seen: knownValues(known), done: new Set(q.history.map(h => h.key)), definitions: T.DEFINITIONS,
+      // context suggestions sent by the page: cleaned, limited to templates in this catalog; their codes may be copied like the known values
+      const guide = G.cleanGuidance(q.guidance, new Set(catalog.map(c => c.id)));
+      const ctx = { catalog, seen: new Set([...knownValues(known), ...guide.seen]), done: new Set(q.history.map(h => h.key)), definitions: T.DEFINITIONS,
         preview: spec => T.preview({ ...spec, scope: { batch_id: batchId || null } }, cohort, ranges) };
 
       // plan and run: a choice that is refused, or cannot run, goes back to the model with the reason
@@ -92,7 +95,7 @@ function register(app, getPool, appPool, opts = {}) {
       for (let i = 0; i < PLAN_TRIES && !result; i++) {
         let reply = '';
         try {
-          reply = await ask(R.planMessages({ context, known, catalog, history: q.history, inputs: q.inputs, step: q.step, of: q.of }, repair && repair.reply ? repair : null), i === 0);
+          reply = await ask(R.planMessages({ context, known, catalog, history: q.history, inputs: q.inputs, step: q.step, of: q.of, guidance: guide.suggestions }, repair && repair.reply ? repair : null), i === 0);
           action = R.parsePlan(reply, ctx);
           result = action.kind === 'template' ? await deps.runTemplate(action.spec, cohort, ranges) : await deps.runSql(action, batchId, cohort);
         } catch (e) {
@@ -137,10 +140,11 @@ function selftest() {
   const fetchImpl = async (url, o) => { sent.push(JSON.parse(o.body)); return { ok: true, json: async () => ({ choices: [{ message: { content: replies.shift() } }] }) }; };
   const result = { title: 'T', columns: ['pid', 'gender', 'patients'], rows: [{ pid: 'pat-0001', gender: 'f', patients: 2 }], scope: { patients: 2, batches: ['a'] }, drilldown: { available: true, rows: [{ ids: ['pat-0001'] }] } };
   let fail = true;
+  const catalogCards = [];
   register(app, () => null, null, { fetch: fetchImpl, deps: {
     cohort: async () => ({ id: 3, name: 'Adults', population_scope: 'batch:a' }), ranges: async () => undefined,
     explore: async () => ({ ids: new Set(['pat-0001']), known: { genders: [{ value: 'f', patients: 2 }] }, context: { patients: 2 } }),
-    catalog: async () => [], runTemplate: async () => result,
+    catalog: async () => catalogCards, runTemplate: async () => result,
     runSql: async () => { if (fail) { fail = false; throw Object.assign(new Error('The query could not run: boom'), { status: 400 }); } return result; }
   } });
   const send = async body => { const o = {}; await routes['/api/ai/research/step']({ body }, { set() {}, json: j => { o.body = j; o.status = o.status || 200; }, status(s) { o.status = s; return this; } }); return o; };
@@ -156,6 +160,17 @@ function selftest() {
     assert.deepStrictEqual(o.body.insights, [{ scope: 'patients', text: 'Two women.', rows: [0] }]);
     assert.ok(sent.length === 4 && !JSON.stringify(sent).includes('pat-0001') && !JSON.stringify(o.body).includes('sk-test') && JSON.stringify(sent[0]).includes('look at women'));
     assert.strictEqual(o.body.result.drilldown.rows[0].ids[0], 'pat-0001');   // the browser still gets the case ids
+    // context suggestions as guidance: kept only for templates in the catalog, and their codes may be copied (the page sent them)
+    sent.length = 0;
+    const guidance = { sets: [{ diagnosis: { system: 'http://snomed.info/sct', code: '44054006', display: 'Diabetes' }, elements: [{ resource: 'Observation', system: 'LOINC', code: '4548-4', display: 'HbA1c', unit: '%', status: 'ready', why: 'control' }] }] };
+    replies.push(plan, JSON.stringify({ insights: [{ scope: 'cohort', text: 'Nothing unusual here.', rows: [] }] }));
+    await send({ step: 1, of: 1, guidance });
+    assert.ok(!/Suggested analyses/.test(JSON.stringify(sent[0])), 'no template in the catalog: nothing to suggest');
+    sent.length = 0; catalogCards.push({ id: 'test-value-distribution', title: 'Distribution of a test result', category: 'Tests', description: 'd', status: 'ready' });
+    replies.push(plan, JSON.stringify({ insights: [{ scope: 'cohort', text: 'Nothing unusual here.', rows: [] }] }));
+    await send({ step: 1, of: 1, guidance });
+    assert.ok(/Suggested analyses \(data\)/.test(sent[0].messages[1].content) && sent[0].messages[1].content.includes('4548-4') && /Use them as your main guide/.test(sent[0].messages[0].content));
+    catalogCards.length = 0;
     replies.push('x', 'x', 'x');
     assert.strictEqual((await send({ step: 1, of: 1 })).status, 422);
     replies.push(plan, null, 'junk', '- A finding long enough to keep.');

@@ -185,8 +185,10 @@ Ask for a number of steps; the AI model then explores the active cohort as data:
 - **Output:** each step is added as a run; its insights are listed in a Research panel in the Output section. **Download insights (HTML)** holds the insights only (case ids optional, off by default) and then suggests downloading the whole output.
 - Own SQL runs under V4 rules (codes and dates). Nothing about the research is saved in the database; it is gone after a reload.
 
+- **Context suggestions as guidance** (added later): the browser fetches the context suggestions once at the start (two most common diagnoses of the cohort) and sends them with every step; `research-guide.js` cleans them (usable status, format-checked codes, only catalog templates) into ready-made analyses for the planner. Their codes and units may be copied like the known values. The planner's choice is checked as before.
+
 ### Files and API
-`research.js` (prompts, checks), `routes-research.js` (`POST /api/ai/research/step`), `public/research.js`, `public/research-report.js`.
+`research.js` (prompts, checks), `research-guide.js` (context suggestions as guidance), `routes-research.js` (`POST /api/ai/research/step`), `public/research.js`, `public/research-report.js`.
 
 ## Context suggestions (added 2026-12-17)
 Pick a diagnosis; the AI model suggests the **contextual elements** (FHIR Observations, Conditions, MedicationRequests or Procedures, each with its standard code, for example body temperature or HbA1c) and the **contextual pathways** (ordered sets of analyses with their timing, for example 6-hourly temperature monitoring or a diabetes screening pathway) that belong to it. Clicking an element or a pathway runs the analytics on the loaded data and shows the result in Output. New code, not a copy. It is **added next to** Analytics templates and does not change them.

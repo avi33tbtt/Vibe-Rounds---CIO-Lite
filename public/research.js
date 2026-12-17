@@ -11,7 +11,7 @@
   const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 
   // session: everything about one research; "New research" makes a new one
-  const fresh = () => ({ steps: [], inputs: [], cohortId: undefined, batchId: '', info: null });
+  const fresh = () => ({ steps: [], inputs: [], cohortId: undefined, batchId: '', info: null, guidance: null });
   let session = fresh(), busy = false, stop = false;
 
   const say = (kind, text) => { $('rsStatus').className = 'status-output ' + kind; $('rsStatus').textContent = text; };
@@ -81,11 +81,56 @@
     const population = session.steps.length ? session.batchId : ($('cqBatch').value || '');
     const r = await fetch('/api/ai/research/step', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
       step: n, of, batchId: population, cohortId: session.cohortId, inputs: session.inputs.slice(-10),
-      history: session.steps.map(s => ({ key: s.key, title: s.title, insights: s.insights.map(i => i.text) })) }) });
+      history: session.steps.map(s => ({ key: s.key, title: s.title, insights: s.insights.map(i => i.text) })),
+      ...(session.guidance && session.guidance.sets.length ? { guidance: session.guidance } : {}) }) });
     if (r.status === 401) { location.href = '/login'; throw new Error('Signed out.'); }
     const d = await r.json().catch(() => null);
     if (!r.ok || !d || !d.success) throw Object.assign(new Error((d && d.error) || 'HTTP ' + r.status), { status: r.status });
     return { d, population };
+  }
+
+
+  // Context suggestions for the cohort's most common diagnoses, fetched once per research (the same endpoints as the Context
+  // suggestions panel). Optional: any failure only means the research goes on without them.
+  const GUIDE_DX = 2, GUIDE_WAIT = 600;
+  async function getJson(url, body) {
+    const r = await fetch(url, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined);
+    if (r.status === 401) { location.href = '/login'; throw new Error('Signed out.'); }
+    const d = await r.json().catch(() => null);
+    if (!r.ok || !d || !d.success) throw new Error((d && d.error) || 'HTTP ' + r.status);
+    return d;
+  }
+  async function suggestFor(x, population) {
+    let d = await getJson('/api/ai/context/suggest', { system: x.system, code: x.code, kind: x.kind, batchId: population });
+    const id = d.jobId;
+    for (let waited = 0; !d.done; waited += 3) {
+      if (stop) throw Object.assign(new Error('Stopped.'), { stopped: true });
+      if (waited > GUIDE_WAIT) throw new Error('no answer after 10 minutes');
+      await new Promise(r => setTimeout(r, 3000));
+      say('info', 'Asking the model for context suggestions… ' + (waited + 3) + ' s');
+      d = await getJson('/api/ai/context/suggest/' + encodeURIComponent(id));
+    }
+    const dx = d.diagnosis;
+    return { diagnosis: { system: dx.system, code: dx.code, kind: dx.kind, display: dx.display },
+      elements: d.elements.map(e => ({ resource: e.resource, system: e.system, code: e.code, display: e.display, unit: e.unit, why: e.why, status: e.status })),
+      pathways: d.pathways.map(p => ({ name: p.name, purpose: p.purpose, status: p.status, steps: p.steps.map(s => ({ template_id: s.template_id, parameters: s.parameters, timing: s.timing, status: s.status })) })) };
+  }
+  async function loadGuidance(own) {
+    const population = $('cqBatch').value || '';
+    say('info', 'Finding the cohort\'s most common diagnoses…');
+    try {
+      const list = (await getJson('/api/context/diagnoses?batchId=' + encodeURIComponent(population))).diagnoses.filter(x => x.kind !== 'finding').slice(0, GUIDE_DX);
+      if (!list.length) { own.guidance = { sets: [] }; return say('info', 'No diagnosis in this cohort: starting without context suggestions.'); }
+      say('info', 'Asking the model for context suggestions for ' + list.map(x => x.display || x.code).join(' and ') + ' (this can take a minute or more)…');
+      const sets = (await Promise.allSettled(list.map(x => suggestFor(x, population)))).filter(r => r.status === 'fulfilled').map(r => r.value);
+      if (stop) throw Object.assign(new Error('Stopped.'), { stopped: true });
+      own.guidance = { sets };
+      say('info', sets.length ? 'Context suggestions ready for ' + plural(sets.length, 'diagnosis') + '.' : 'Context suggestions were not available: starting without them.');
+    } catch (e) {
+      if (e.stopped) throw e;
+      own.guidance = { sets: [] };
+      say('info', 'Context suggestions were not available (' + e.message + '): starting without them.');
+    }
   }
 
   // A wait that Stop ends at once
@@ -126,6 +171,7 @@
     if ($('rsInput').value.trim()) addInput();
     busy = true; stop = false; buttons();
     try {
+      if (!own.steps.length && !own.guidance && $('rsGuide').checked) await loadGuidance(own);
       for (let n = first; n <= last && !stop; n++) {
         const { d, population } = await attempt(n, last);
         const scopeKey = d.cohort ? '' : population;

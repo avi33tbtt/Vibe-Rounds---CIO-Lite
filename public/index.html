@@ -394,6 +394,7 @@
         <label class="check"><input type="radio" name="rsMode" value="auto" checked> <strong>Auto run</strong> (retries by itself)</label>
         <label class="check"><input type="radio" name="rsMode" value="step"> <strong>Step by step</strong> (click Next each time)</label>
       </div>
+      <label class="check"><input type="checkbox" id="rsGuide" checked> <strong>Use context suggestions</strong>: before the first step, ask the AI for the elements and care pathways of the cohort's two most common diagnoses (the Context suggestions feature), so the research follows them. One extra request at the start; it can take a minute or more.</label>
       <div class="btn-row">
         <label id="rsStepsBox">How many steps next? (1–10) <input type="number" id="rsSteps" value="3" min="1" max="10"></label>
         <button type="button" id="rsStart" class="btn-primary">Start research</button>
