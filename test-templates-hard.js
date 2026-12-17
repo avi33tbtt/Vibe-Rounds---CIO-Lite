@@ -82,7 +82,8 @@ async function checks() {
     'diagnosis-by-age-gender': { diagnosis: diag(SNOMED, 'X') }, 'new-diagnosis-trend': { diagnosis: diag(SNOMED, 'X') }, 'test-percentiles': glucose, 'test-first-last-change': glucose,
     'diagnosis-to-medication': { diagnosis: diag(SNOMED, 'X'), item: { domain: 'medication', system: null, code: 'none' } }, 'diagnosis-to-test': { diagnosis: diag(SNOMED, 'X'), item: test(LOINC, '2339-0') },
     'medication-trend': { medication: { domain: 'medication', system: null, code: 'none' } }, 'medication-duration': { medication: { domain: 'medication', system: null, code: 'none' } },
-    'medications-with-without-diagnosis': { diagnosis: diag(SNOMED, 'X') } };
+    'medications-with-without-diagnosis': { diagnosis: diag(SNOMED, 'X') },
+    'diagnosis-order': { diagnosis_a: diag(SNOMED, 'X'), diagnosis_b: diag(SNOMED, 'all') } };
   const { DEFINITIONS } = require('./routes-templates');
   const both = {}, failed = [];
   for (const d of DEFINITIONS) {
@@ -189,6 +190,9 @@ async function checks() {
   assert.deepStrictEqual((await pat('medication-pairs')).map(r => [r.code_a, r.code_b, r.patients]), [['111', '222', 1]]);
   assert.deepStrictEqual((await pat('medications-with-without-diagnosis', { diagnosis: diag(SNOMED, 'S') })).map(r => [r.code, Number(r.percent_with), Number(r.percent_without)]), [['111', 100, 50], ['222', 100, 0]]);
   assert.deepStrictEqual((await pat('medication-duration', { medication: m111 })).map(r => [r.time_on_record, r.patients]), [['1 one date only', 1], ['3 31-90 days', 1]]);
+  assert.deepStrictEqual((await pat('diagnosis-pairs')).map(r => [r.code_a, r.code_b, r.patients]), [['R', 'S', 1]]);
+  assert.deepStrictEqual(await pat('diagnosis-triples'), []);
+  assert.deepStrictEqual((await pat('diagnosis-order', { diagnosis_a: diag(SNOMED, 'R'), diagnosis_b: diag(SNOMED, 'S') })).map(r => [r.first_recorded, r.patients]), [['same day', 1]]);
   const count = await run('patient-count');
   assert.strictEqual(count.rows[0].patients, MANY);
   assert.strictEqual(count.drilldown.rows[0].ids.length, count.drilldown.cap);

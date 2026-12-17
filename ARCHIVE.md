@@ -126,3 +126,4 @@ Tasks move here from [TRACKER.md](TRACKER.md) when finished.
 
 - [x] P01 Analytics round 2: gap plan and 10 pattern templates (2026-12-17)
 - [x] P02 Medication templates (2026-12-17)
+- [x] P03 Multimorbidity templates (2026-12-17)
