@@ -62,7 +62,7 @@ Developers: each `tpl-*.js` and routes module has `node <file> --selftest`; `tes
 
 ## Visualization templates
 
-On the **Analytics** tab, open **Visualization templates**: choose a chart, set its values and press **Draw chart**. It is added to **Output** with its table, the **Vibe Rounds** label and **Download HTML**; saved sessions and uploaded output files redraw it. Templates nos. 1-77 of the 270 planned are in; the rest are in TRACKER.md. **Patient timelines** (nos. 70-77) draw one patient's record: choose the patient in the template. Those runs stay on screen only: they are not kept in saved sessions or output files and are not sent to the AI.
+On the **Analytics** tab, open **Visualization templates**: choose a chart, set its values and press **Draw chart**. It is added to **Output** with its table, the **Vibe Rounds** label and **Download HTML**; saved sessions and uploaded output files redraw it. Templates nos. 1-85 of the 270 planned are in (no. 83, disease progression, is listed as unavailable); the rest are in TRACKER.md. **Patient timelines** (nos. 70-77) draw one patient's record: choose the patient in the template. Those runs stay on screen only: they are not kept in saved sessions or output files and are not sent to the AI.
 
 ## Context suggestions (AI)
 

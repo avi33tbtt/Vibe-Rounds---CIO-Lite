@@ -86,3 +86,4 @@ GROUP BY start_day, class ORDER BY start_day, class`,
 ${events(['diagnosis', 'medication', 'procedure', 'immunization'])}) e) s ORDER BY first_day, lane, s.day`,
     mapping: EVENTS, limitations: ['Encounters and tests are left out; see the clinical timeline.'] })
 ];
+module.exports.shared = { me, mine, events, match, unit, patient, own, ask, concept, EVENTS };

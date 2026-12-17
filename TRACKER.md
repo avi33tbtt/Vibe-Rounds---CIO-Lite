@@ -96,7 +96,6 @@ Read that section first; open [the blueprint](docs/VISUALIZATION_TEMPLATES_BLUEP
 **Test data** (see PLAN.md "Synthetic data for testing the charts")
 
 **Core clinical charts**
-- [ ] V14 (S) F part 2: patient views, nos. 78-85
 
 **Comparison and time**
 - [ ] V15 (S) G part 1: cohort comparison, nos. 86-95

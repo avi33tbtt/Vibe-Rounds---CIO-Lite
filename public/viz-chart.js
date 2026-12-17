@@ -118,6 +118,19 @@
       Object.assign(layout, { showlegend: false, height: Math.max(260, 26 * names.length + 160), xaxis: { type: 'date', gridcolor: '#e1e6e9' },
         yaxis: { type: 'category', autorange: 'reversed', automargin: true } });
       layout.margin.b = 92;
+    } else if (spec.type === 'waterfall') {
+      // the first value, then each change from the one before
+      const names = unique(spec.labels);
+      data = [{ type: 'waterfall', x: names, y: series[0].values, measure: names.map((_, i) => (i ? 'relative' : 'absolute')),
+        increasing: { marker: { color: COLORS[1] } }, decreasing: { marker: { color: COLORS[0] } }, totals: { marker: { color: ACCENT } }, hovertemplate: '%{x}: %{y}<extra></extra>' }];
+      Object.assign(layout, { showlegend: false, height: 440, xaxis: { type: 'category', tickangle: -35 }, yaxis: { title: { text: safe(spec.valueTitle || '') }, automargin: true, gridcolor: '#e1e6e9' } });
+      layout.margin.b = 150;
+    } else if (spec.type === 'radar') {
+      // one spoke for each name, all on the same 0 to 100 scale
+      const names = unique(spec.labels), v = series[0].values, close = a => [...a, a[0]];
+      data = [{ type: 'scatterpolar', mode: 'lines+markers', fill: 'toself', r: close(v), theta: close(names), line: { color: ACCENT }, hovertemplate: '%{theta}: %{r}<extra></extra>' }];
+      Object.assign(layout, { showlegend: false, height: 460, polar: { radialaxis: { range: [0, 100] } } });
+      layout.margin = { l: 90, r: 90, t: 48, b: 72 };
     } else if (spec.type === 'events') {
       // one dot for each event, on the line of its lane, placed by date
       const p = spec.points, lanes = distinct(p.map(i => i.lane)), names = unique(lanes);
@@ -333,7 +346,7 @@
     return { ...base, labels: rows.map(name), series: values.map(c => ({ name: c, values: rows.map(r => number(r[c])) })) };
   }
 
-  const CHART_TYPES = ['bar', 'line', 'pie', 'donut', 'kpi', 'kpibar', 'pyramid', 'histogram', 'box', 'treemap', 'heatmap', 'range', 'area', 'scatter', 'bullet', 'multiples', 'network', 'timeline', 'sankey', 'events'];
+  const CHART_TYPES = ['bar', 'line', 'pie', 'donut', 'kpi', 'kpibar', 'pyramid', 'histogram', 'box', 'treemap', 'heatmap', 'range', 'area', 'scatter', 'bullet', 'multiples', 'network', 'timeline', 'sankey', 'events', 'waterfall', 'radar'];
   const api = { CHART_TYPES, build, fromRows, withBrand, page, fileName, safe, CONFIG, BRAND };
 
   if (typeof document !== 'undefined') {
@@ -460,6 +473,7 @@
     const ev = make({ type: 'events', labels: ['l', 'n'], values: ['d'] }, [{ l: evil, n: evil, d: '2020-01-02' }, { l: 'x', n: 'y', d: null }]);
     assert.strictEqual(ev.points.length, 1);
     assert.ok(build(ev).layout.annotations.some(a => a.text === BRAND) && !JSON.stringify(build(ev)).includes('<a '));
+    for (const type of ['waterfall', 'radar']) assert.ok(build({ type, labels: ['a', 'b'], series: [{ name: 'n', values: [1, 2] }] }).layout.annotations.some(a => a.text === BRAND), type);
     console.log('viz-chart self-test passed');
   }
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -63,6 +63,7 @@ module.exports = [
 res AS (SELECT row_number() OVER () AS n, obs.patient_id, value,
   CASE lower(btrim(pop.gender)) WHEN 'm' THEN 'M' WHEN 'male' THEN 'M' WHEN 'f' THEN 'F' WHEN 'female' THEN 'F' END AS sex,
   coalesce(date_part('year', age(obs.effective_date::date, pop.birth_date))::int, pop.age) AS at_age,
+  obs.effective_date::date AS day,
   ${limit('low')} AS src_low,
   ${limit('high')} AS src_high,
   upper(coalesce(j->'interpretation'->0->'coding'->0->>'code', j->'interpretation'->0->>'text')) AS src_flag
@@ -75,7 +76,7 @@ found AS (SELECT res.n, rng.rank, rng.source, rng.ord, rng.low, rng.high, NULL::
   UNION ALL SELECT n, 4, 'flag on the result', 0, NULL, NULL, CASE WHEN src_flag IN ('H', 'HH', 'HU', '>') THEN 'high' WHEN src_flag IN ('L', 'LL', 'LU', '<') THEN 'low' WHEN src_flag IN ('A', 'AA') THEN 'abnormal' ELSE 'normal' END, 0, 0
     FROM res WHERE src_flag IN ('H', 'HH', 'HU', '>', 'L', 'LL', 'LU', '<', 'A', 'AA', 'N')),
 best AS (SELECT DISTINCT ON (n) * FROM found ORDER BY n, rank, fit DESC, width, ord),
-judged AS (SELECT res.patient_id, coalesce(best.flag, CASE WHEN best.n IS NULL THEN 'not judged' WHEN res.value > best.high THEN 'high' WHEN res.value < best.low THEN 'low' ELSE 'normal' END) AS result_flag,
+judged AS (SELECT res.patient_id, res.day, res.value, coalesce(best.flag, CASE WHEN best.n IS NULL THEN 'not judged' WHEN res.value > best.high THEN 'high' WHEN res.value < best.low THEN 'low' ELSE 'normal' END) AS result_flag,
   coalesce(best.source, 'no range') AS range_source, best.low AS range_low, best.high AS range_high
   FROM res LEFT JOIN best ON best.n = res.n)`;
     },
