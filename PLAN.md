@@ -172,3 +172,18 @@ public/templates.js
 
 ### Not in this round
 Lego block builder, sharing, template import / export, AI authoring, charts beyond the Output bar chart, new clinical tables, importer changes.
+
+## Research orchestrator (added 2026-12-17)
+Ask for a number of steps; the AI model then explores the active cohort as data: at each step it picks one analysis, the server runs it, and the model reads the result and writes insights about the cohort and about groups of patients. New code, not a copy.
+
+### How it works
+- **One step** = plan (model picks a template, or writes its own query) -> run (read-only connection, same checks as every other run) -> read (model writes insights from that result). Templates are preferred; own SQL is for what no template covers.
+- **The browser drives the loop**, one request per step, so the person can stop, add their own input (used from the next step on) and ask for more steps when the run ends. The server keeps nothing. At most 10 steps per request and 50 per research.
+- **Privacy:** the model gets aggregated tables and concept names only, never patient ids or records. Its own SQL may not read the raw patient resource or free text, must aggregate, and any column holding a patient id is removed before the model sees it.
+- **Patient insights** name result rows, not people. The case ids behind those rows (drill-down) are attached in the browser and never sent to the model.
+- **Scope:** the active cohort. If it changes mid-research, the next step is refused.
+- **Output:** each step is added as a run; its insights are listed in a Research panel in the Output section. **Download insights (HTML)** holds the insights only (case ids optional, off by default) and then suggests downloading the whole output.
+- Own SQL runs under V4 rules (codes and dates). Nothing about the research is saved in the database; it is gone after a reload.
+
+### Files and API
+`research.js` (prompts, checks), `routes-research.js` (`POST /api/ai/research/step`), `public/research.js`, `public/research-report.js`.

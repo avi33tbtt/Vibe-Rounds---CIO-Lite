@@ -82,6 +82,13 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 **After the templates**
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
+### Research orchestrator (L, split; see PLAN.md "Research orchestrator")
+- [ ] R02 (S) `research.js`: plan and reading prompts, checks on the model's choice and SQL, self-test
+- [ ] R03 (S) `routes-research.js`: one research step (plan, run, read), wired in
+- [ ] R04 (S) UI: number of steps, progress, stop, more steps, own input, insights in Output
+- [ ] R05 (S) Download insights as HTML report, then suggest the whole output
+- [ ] R06 (S) End-to-end check on PostgreSQL and in a browser; README
+
 ## Later
 Deferred: "do next" skips these until asked.
 - [ ] A02 (S) Connect to a FHIR server: server routes and host checks
