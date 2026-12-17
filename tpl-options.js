@@ -10,9 +10,13 @@
 //   { domain, optional: true }      missing -> partial, not unavailable
 // Status: ready | partial | unavailable, with the reasons in plain words. No requires = patient only.
 //
+// Option lists (blueprint §8.2): option_type is a fixed list; the server picks the view and the columns, the browser only
+// sends the type, a search text and a limit. A concept is code + system + display + patients: the same code in two systems
+// is two options, and display text alone is never a key. Source codes only (no enrichment).
+//
 // Self-test: node tpl-options.js --selftest
 const pop = require('./population');
-const { listTables } = require('./custom-views');
+const { listTables, buildScope } = require('./custom-views');
 
 // domain -> { label, date column (null when the table has none) }
 const DOMAINS = {
@@ -72,7 +76,41 @@ function status(def, caps) {
   return hard.length ? { status: 'unavailable', reasons: hard } : soft.length ? { status: 'partial', reasons: soft } : { status: 'ready', reasons: [] };
 }
 
-module.exports = { capabilities, status, DOMAINS };
+// type -> the scoped view (custom-views.js) and where the record keeps its human-readable name
+const CONCEPTS = {
+  'diagnosis-concepts': { view: 'dx', domain: 'diagnosis', name: `coalesce(j->'code'->'coding'->0->>'display', j->'code'->>'text')` },
+  'observation-concepts': { view: 'ob', domain: 'observation', name: `coalesce(j->'code'->'coding'->0->>'display', j->'code'->>'text')` },
+  'medication-concepts': { view: 'rx', domain: 'medication', name: `coalesce(j->'medicationCodeableConcept'->'coding'->0->>'display', j->'medicationCodeableConcept'->>'text')` },
+  'procedure-concepts': { view: 'pr', domain: 'procedure', name: `coalesce(j->'code'->'coding'->0->>'display', j->'code'->>'text')` },
+  'immunization-concepts': { view: 'im', domain: 'immunization', name: `coalesce(j->'vaccineCode'->'coding'->0->>'display', j->'vaccineCode'->>'text')` }
+};
+const DEFAULT_LIMIT = 50, MAX_LIMIT = 200, MAX_SEARCH = 100;
+const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
+// the search text is data: % _ and \ match themselves
+const like = q => '%' + q.replace(/[\\%_]/g, c => '\\' + c) + '%';
+
+// -> { type, items: [{ system, code, display, patients }], truncated, limit, search }  (most patients first)
+// cohort: leave out for the active one, null for none (as buildScope)
+async function concepts(db, key, type, { q, limit } = {}, cohort) {
+  const def = Object.hasOwn(CONCEPTS, type) ? CONCEPTS[type] : null;
+  if (!def) throw bad('Unknown option type.');
+  const search = q === undefined || q === null ? '' : String(q).trim();
+  if (search.length > MAX_SEARCH) throw bad(`The search text is limited to ${MAX_SEARCH} characters.`);
+  const n = limit === undefined || limit === '' ? DEFAULT_LIMIT : Number(limit);
+  if (!Number.isInteger(n) || n < 1 || n > MAX_LIMIT) throw bad(`The limit must be a whole number from 1 to ${MAX_LIMIT}.`);
+  const scope = await buildScope(db, key, null, cohort);
+  const values = [], where = ['code IS NOT NULL'];
+  if (search) { values.push(like(search)); where.push(`(code ILIKE $1 OR coalesce(${def.name}, '') ILIKE $1)`); }
+  // one row per code and system; the most common name of the code is shown
+  const sql = `${scope.with}
+SELECT code_system AS system, btrim(code) AS code, mode() WITHIN GROUP (ORDER BY ${def.name}) AS display, count(DISTINCT patient_id)::int AS patients
+FROM ${def.view} WHERE ${where.join(' AND ')} GROUP BY 1, 2 ORDER BY 4 DESC, 2, 1 LIMIT ${n + 1}`;
+  const rows = (await db.query(sql, values)).rows;
+  return { type, items: rows.slice(0, n).map(r => ({ system: r.system || null, code: r.code, display: r.display || null, patients: int(r.patients) })),
+    truncated: rows.length > n, limit: n, search };
+}
+
+module.exports = { capabilities, status, concepts, DOMAINS, CONCEPT_TYPES: Object.keys(CONCEPTS) };
 
 module.exports.selftest = async () => {
   const assert = require('assert');
@@ -100,6 +138,26 @@ module.exports.selftest = async () => {
   await assert.rejects(() => capabilities(db, 'group:zzz'), e => e.status === 404);
   await assert.rejects(() => capabilities(db, '!!!'), e => e.status === 400);
   await assert.rejects(() => capabilities(db, 'batch:a', { population_scope: 'group:zzz' }), e => e.status === 404);   // a cohort's population wins
+  // option lists: the SQL is made here, the browser's text is only ever a bound value
+  const seen = [];
+  const cdb = { query: async (sql, v) => {
+    seen.push({ sql, v });
+    if (/information_schema/.test(sql)) return { rows: tables.map(t => ({ table_name: t })) };
+    if (/max\(effective_date\)/.test(sql)) return { rows: [{ d: '2024-03-09', n: '4' }] };
+    return { rows: [1, 2, 3].map(i => ({ system: i === 3 ? null : 'http://snomed.info/sct', code: 'c' + i, display: i === 2 ? null : 'Name ' + i, patients: String(10 - i) })) };
+  } };
+  const r = await concepts(cdb, 'group:a', 'diagnosis-concepts', { limit: 2 }, null);
+  assert.deepStrictEqual(r.items, [{ system: 'http://snomed.info/sct', code: 'c1', display: 'Name 1', patients: 9 }, { system: 'http://snomed.info/sct', code: 'c2', display: null, patients: 8 }]);
+  assert.ok(r.truncated && r.limit === 2);
+  const last = seen[seen.length - 1];
+  assert.ok(/FROM dx WHERE code IS NOT NULL GROUP BY/.test(last.sql) && /LIMIT 3$/.test(last.sql) && /btrim\(code\)/.test(last.sql) && last.v.length === 0);
+  await concepts(cdb, '', 'medication-concepts', { q: "100%_x'; DROP TABLE y;--" }, null);
+  const m = seen[seen.length - 1];
+  assert.ok(/FROM rx WHERE/.test(m.sql) && !/DROP/.test(m.sql) && m.v[0] === "%100\\%\\_x'; DROP TABLE y;--%");
+  for (const t of ['observation-concepts', 'procedure-concepts', 'immunization-concepts']) assert.strictEqual((await concepts(cdb, '', t, {}, null)).truncated, false);
+  for (const bad of ['__proto__', 'dx', 'sql', undefined]) await assert.rejects(() => concepts(cdb, '', bad, {}, null), e => e.status === 400);
+  for (const limit of ['0', '201', '1.5', 'x']) await assert.rejects(() => concepts(cdb, '', 'diagnosis-concepts', { limit }, null), e => e.status === 400);
+  await assert.rejects(() => concepts(cdb, '', 'diagnosis-concepts', { q: 'x'.repeat(101) }, null), e => e.status === 400);
   console.log('tpl-options.js self-test: all checks passed');
 };
 if (require.main === module && process.argv.includes('--selftest')) module.exports.selftest();
