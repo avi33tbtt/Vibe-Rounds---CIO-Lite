@@ -159,6 +159,13 @@ module.exports.selftest = () => {
   assert.ok(two(dm('1', 's'), dm('1', 't')).errors.length === 0 && two(dm('1', 's'), dm('2', 's')).values.length === 4);
   assert.strictEqual(preview({ spec_version: '1.0', template_id: 'patients-with-diagnosis', template_version: 1 }).errors[0].path, 'parameters.diagnosis');
   assert.deepStrictEqual(preview({ spec_version: '1.0', template_id: 'diagnosis-frequency', template_version: 1 }).values, [20]);
+  // dated templates: V4, the period is bound, undated results are left out
+  const per = ab('tests-per-patient', {});
+  assert.deepStrictEqual([per.mode, per.values], ['v4', ['12 month']]);
+  assert.ok(/results of any test .* during the last 12 months\?/.test(per.english) && per.drilldown, per.english);
+  const tr = ab('test-trend', { measure: { domain: 'observation', system: null, code: '1' }, unit: '%', interval: 'quarter', period: { kind: 'absolute', from: '2025-01-01', to: '2025-12-31' } });
+  assert.deepStrictEqual(tr.values, ['1', null, '%', '2025-01-01', '2025-12-31', 'YYYY-"Q"Q']);
+  assert.ok(tr.mode === 'v4' && tr.drilldown && /for each quarter .*between 1 Jan 2025 and 31 Dec 2025/.test(tr.english), tr.english);
   console.log('routes-templates.js self-test: all checks passed');
 };
 if (require.main === module && process.argv.includes('--selftest')) module.exports.selftest();

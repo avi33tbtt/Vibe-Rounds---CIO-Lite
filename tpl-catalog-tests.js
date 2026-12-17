@@ -1,5 +1,5 @@
 'use strict';
-// Analytics templates about tests (observations; blueprint §11, nos. 9 to 11). Same definition format as the others.
+// Analytics templates about tests (observations; blueprint §11, nos. 9 to 11, 13 and 14). Same definition format as the others.
 // A result is read from the view ob. The same record imported into two batches of a group appears twice there, so every
 // template first keeps one row per patient and record (the record id in its JSON; without one, the same code, system,
 // value and unit). Values are compared in ONE unit, chosen by the user: units are never converted or mixed.
@@ -15,8 +15,9 @@ const KEY = `coalesce(j->>'id', concat_ws('|', code_system, code, value::text, u
 const share = 'round(100.0 * count(DISTINCT patient_id) / nullif((SELECT count(*) FROM pop), 0), 1)';
 
 // the step `obs`: one row per patient and record, for the patients in pop. where: more conditions (bound with t.bind)
-const obs = where => `obs AS (SELECT DISTINCT ON (patient_id, k) patient_id, code, code_system, value, unit, j FROM (
-  SELECT patient_id, btrim(code) AS code, code_system, value, btrim(unit) AS unit, j, ${KEY} AS k FROM ob
+// dated: also keep the result date (V4 only: V2 refuses it)
+const obs = (where, dated) => `obs AS (SELECT DISTINCT ON (patient_id, k) patient_id, code, code_system, value, unit, j${dated ? ', effective_date' : ''} FROM (
+  SELECT patient_id, btrim(code) AS code, code_system, value, btrim(unit) AS unit, j${dated ? ', effective_date' : ''}, ${dated ? DATED_KEY : KEY} AS k FROM ob
   WHERE code IS NOT NULL AND patient_id IN (SELECT patient_id FROM pop)${where ? ' AND ' + where : ''}) s ORDER BY patient_id, k)`;
 // the chosen test and unit: code and system are bound values; a missing system matches a missing system
 const measure = t => { const m = t.param('measure'); return `btrim(code) = ${t.bind(m.code)}::text AND code_system IS NOT DISTINCT FROM ${t.bind(m.system === undefined ? null : m.system)}::text`; };
@@ -28,6 +29,16 @@ const chosen = () => ({
 });
 const example = { measure: { domain: 'observation', system: 'http://loinc.org', code: '4548-4', display: 'HbA1c' }, unit: '%' };
 const bandWidths = { type: 'choice', options: ['5', '10', '20'], label: 'Age band width (years)', labels: { 5: '5-year', 10: '10-year', 20: '20-year' } };
+// Dated templates (V4) read the result date, so without a record id it is part of the key: the same value on two days is two results
+const DATED_KEY = `coalesce(j->>'id', concat_ws('|', code_system, code, value::text, unit, effective_date::text))`;
+// a chosen period as a condition on ob: relative periods end on the as-of date; undated results are always left out
+const during = t => {
+  const p = t.param('period');
+  if (!p) return 'effective_date IS NOT NULL';
+  if (p.kind === 'absolute') return `effective_date::date BETWEEN ${t.bind(p.from)}::date AND ${t.bind(p.to)}::date`;
+  return `effective_date::date > ((SELECT d FROM ref) - ${t.bind(`${p.value} ${p.unit}`)}::interval)::date AND effective_date::date <= (SELECT d FROM ref)`;
+};
+const INTERVAL_FORMATS = { month: 'YYYY-MM', quarter: 'YYYY-"Q"Q', year: 'YYYY' };
 const NUMBER_NOTES = ['Results without a number are left out. Every result counts once, so a patient with several results counts several times.'];
 
 module.exports = [
@@ -75,5 +86,33 @@ GROUP BY bin, lo, hi ORDER BY bin`; }
   round(avg(value), 2) AS mean, round((percentile_cont(0.5) WITHIN GROUP (ORDER BY value))::numeric, 2) AS median
 FROM obs JOIN pop USING (patient_id) GROUP BY 1 ORDER BY ${bands ? 'min(age) NULLS LAST' : '1'}`;
     }
+  },
+  {
+    id: 'test-trend', version: 1, title: 'Trend of a test result over time', category: 'Tests',
+    description: 'The mean and median of the numeric results of one test, in one unit, for each month, quarter or year. Periods with no result are not listed.',
+    unit: 'patients', grain: 'group', requires: ['patient', { domain: 'observation', dates: true }], dates: true,
+    params: { ...filters(), ...chosen(), interval: { type: 'choice', options: Object.keys(INTERVAL_FORMATS), default: 'month', label: 'One row per' }, period: { type: 'period', label: 'Period' } },
+    example,
+    notes: [...NUMBER_NOTES, 'Results without a date are left out. Different patients may be tested in different periods, so a change between rows is not a change in any one patient.'],
+    english: 'What are the mean and median {measure} results in {unit} for each {interval} among {population}[, recorded as {gender}][, {age}][, {period}]?',
+    ctes: t => obs(`${measure(t)} AND ${inUnit(t)} AND ${during(t)}`, true),
+    sql: t => `SELECT to_char(effective_date, ${t.bind(INTERVAL_FORMATS[t.param('interval') || 'month'])}::text) AS period, count(DISTINCT patient_id)::int AS patients, count(*)::int AS tests,
+  round(avg(value), 2) AS mean, round((percentile_cont(0.5) WITHIN GROUP (ORDER BY value))::numeric, 2) AS median
+FROM obs GROUP BY 1 ORDER BY 1`
+  },
+  {
+    id: 'tests-per-patient', version: 1, title: 'Number of tests per patient', category: 'Tests',
+    description: 'How many patients had 0, 1, 2 ... test results in a period, for one test or for all tests.',
+    unit: 'patients', denominator: 'Percentages are of all the patients in the population, including those with no result.', grain: 'group',
+    requires: ['patient', { domain: 'observation', dates: true }], dates: true,
+    params: { ...filters(), measure: { type: 'concept', domain: 'observation', label: 'Test (leave empty for all tests)', any: 'any test' },
+      period: { type: 'period', required: true, default: { kind: 'relative', value: 12, unit: 'month' }, label: 'Period' } },
+    notes: ['Results without a date or a test code are left out. No result recorded does not mean that no test was done.'],
+    english: 'How many results of {measure} did each of the {population}[, recorded as {gender}][, {age}] have {period}?',
+    ctes: t => `${obs(`${t.param('measure') ? measure(t) + ' AND ' : ''}${during(t)}`, true)},
+per AS (SELECT pop.patient_id, count(obs.patient_id)::int AS tests FROM pop LEFT JOIN obs USING (patient_id) GROUP BY 1)`,
+    sql: () => `SELECT tests AS tests_per_patient, count(DISTINCT patient_id)::int AS patients,
+  round(100.0 * count(DISTINCT patient_id) / sum(count(DISTINCT patient_id)) OVER (), 1) AS percent
+FROM per GROUP BY 1 ORDER BY 1`
   }
 ];

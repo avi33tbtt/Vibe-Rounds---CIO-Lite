@@ -71,7 +71,6 @@ Read that section first; open the blueprint only for the part a task names. Ever
 **Options from the data**
 
 **First templates**
-- [ ] T04d (S) Test trend over time; tests per patient (relative period from the as-of date)
 - [ ] T04e (S) UI: library search, categories, status badges, purpose and limitations before configuring
 
 **Saving your own**

@@ -146,7 +146,9 @@
   function periodControl(key, rule, initial) {
     const box = el('div', undefined, 'tp-period'), kind = el('select'), n = el('input'), unit = el('select'), from = el('input'), to = el('input');
     box.append(el('strong', labelOf(key, rule)));
-    [['', 'Any time'], ['relative', 'Last …'], ['absolute', 'Between dates']].forEach(([v, t]) => kind.append(new Option(t, v)));
+    // a required period has no "Any time": the server would put the default back
+    initial = initial || rule.default;
+    [...(rule.required ? [] : [['', 'Any time']]), ['relative', 'Last …'], ['absolute', 'Between dates']].forEach(([v, t]) => kind.append(new Option(t, v)));
     n.type = 'number'; n.min = 1; n.max = 1200; n.step = 1; n.dataset.label = labelOf(key, rule); n.placeholder = 'N';
     [['month', 'months'], ['day', 'days'], ['year', 'years']].forEach(([v, t]) => unit.append(new Option(t, v)));
     from.type = 'date'; to.type = 'date';
