@@ -51,7 +51,7 @@ for (const q of ['q1', 'q2', 'q3']) pAdd({ resourceType: 'Patient', id: q, gende
 const pDx = (id, p, c, onset) => pAdd({ resourceType: 'Condition', id, subject: subject(p), code: code(SNOMED, c), onsetDateTime: onset });
 pDx('qd1', 'q1', 'R', '2025-01-01'); pDx('qd2', 'q1', 'R', '2025-06-01'); pDx('qd3', 'q1', 'S', '2025-01-01'); pDx('qd4', 'q2', 'R', '2025-02-01');
 const med = (id, p, c, when) => pAdd({ resourceType: 'MedicationRequest', id, status: 'active', intent: 'order', subject: subject(p), medicationCodeableConcept: code('http://www.nlm.nih.gov/research/umls/rxnorm', c), authoredOn: when });
-med('qm1', 'q1', '111', '2025-01-11'); med('qm2', 'q1', '222', '2025-05-01'); med('qm3', 'q2', '111', '2024-01-01');
+med('qm1', 'q1', '111', '2025-01-11'); med('qm2', 'q1', '222', '2025-05-01'); med('qm3', 'q2', '111', '2024-01-01'); med('qm4', 'q1', '111', '2025-03-01');
 for (const [id, date] of [['qe1', '2025-01-05'], ['qe2', '2025-02-05']]) pAdd({ resourceType: 'Encounter', id, status: 'finished', class: { code: 'AMB' }, subject: subject('q1'), period: { start: date } });
 for (const [id, p, value, date] of [['qo1', 'q1', 10, '2025-01-01'], ['qo2', 'q1', 14, '2025-03-01'], ['qo3', 'q2', 20, '2025-01-01'], ['qo4', 'q2', 18, '2025-03-01']])
   pAdd({ resourceType: 'Observation', id, status: 'final', subject: subject(p), code: code(LOINC, 'pat'), valueQuantity: { value, unit: 'u' }, effectiveDateTime: date });
@@ -80,7 +80,9 @@ async function checks() {
     'co-occurring-diagnoses': { diagnosis: diag(SNOMED, 'X') }, 'cohort-a-vs-b': { diagnosis_a: diag(SNOMED, 'X'), diagnosis_b: diag(ICD, 'X') },
     'reading-interval': { measure: test(LOINC, '2339-0') }, 'diagnosis-test-coverage': { measure: test(LOINC, '2339-0') }, 'test-value-distribution': glucose, 'test-mean-median': glucose, 'test-trend': glucose, 'abnormal-results': glucose,
     'diagnosis-by-age-gender': { diagnosis: diag(SNOMED, 'X') }, 'new-diagnosis-trend': { diagnosis: diag(SNOMED, 'X') }, 'test-percentiles': glucose, 'test-first-last-change': glucose,
-    'diagnosis-to-medication': { diagnosis: diag(SNOMED, 'X'), item: { domain: 'medication', system: null, code: 'none' } }, 'diagnosis-to-test': { diagnosis: diag(SNOMED, 'X'), item: test(LOINC, '2339-0') } };
+    'diagnosis-to-medication': { diagnosis: diag(SNOMED, 'X'), item: { domain: 'medication', system: null, code: 'none' } }, 'diagnosis-to-test': { diagnosis: diag(SNOMED, 'X'), item: test(LOINC, '2339-0') },
+    'medication-trend': { medication: { domain: 'medication', system: null, code: 'none' } }, 'medication-duration': { medication: { domain: 'medication', system: null, code: 'none' } },
+    'medications-with-without-diagnosis': { diagnosis: diag(SNOMED, 'X') } };
   const { DEFINITIONS } = require('./routes-templates');
   const both = {}, failed = [];
   for (const d of DEFINITIONS) {
@@ -183,6 +185,10 @@ async function checks() {
   assert.deepStrictEqual((await pat('test-first-last-change', { measure: test(LOINC, 'pat'), unit: 'u' })).map(r => [r.direction, r.patients, Number(r.mean_change)]), [['higher', 1, 4], ['lower', 1, -2]]);
   assert.deepStrictEqual((await pat('diagnosis-to-medication', { diagnosis: R, item: m111 })).map(r => [r.time_to_first, r.patients]), [['2 1-30 days', 1], ['6 none recorded', 1]]);
   assert.deepStrictEqual((await pat('diagnosis-to-test', { diagnosis: R, item: test(LOINC, 'pat') })).map(r => [r.time_to_first, r.patients]), [['1 same day', 1], ['2 1-30 days', 1]]);
+  assert.deepStrictEqual((await pat('medication-trend', { medication: m111 })).map(r => [r.period, r.records]), [['2024-01', 1], ['2025-01', 1], ['2025-03', 1]]);
+  assert.deepStrictEqual((await pat('medication-pairs')).map(r => [r.code_a, r.code_b, r.patients]), [['111', '222', 1]]);
+  assert.deepStrictEqual((await pat('medications-with-without-diagnosis', { diagnosis: diag(SNOMED, 'S') })).map(r => [r.code, Number(r.percent_with), Number(r.percent_without)]), [['111', 100, 50], ['222', 100, 0]]);
+  assert.deepStrictEqual((await pat('medication-duration', { medication: m111 })).map(r => [r.time_on_record, r.patients]), [['1 one date only', 1], ['3 31-90 days', 1]]);
   const count = await run('patient-count');
   assert.strictEqual(count.rows[0].patients, MANY);
   assert.strictEqual(count.drilldown.rows[0].ids.length, count.drilldown.cap);

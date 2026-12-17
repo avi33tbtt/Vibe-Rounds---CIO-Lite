@@ -89,7 +89,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Analytics round 2 (see PLAN.md "Analytics round 2")
-- [ ] P02 (M) Medication templates
 - [ ] P03 (M) Multimorbidity templates
 - [ ] P04 (M) Utilization templates
 - [ ] P05 (M) Care quality templates

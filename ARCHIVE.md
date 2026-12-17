@@ -125,3 +125,4 @@ Tasks move here from [TRACKER.md](TRACKER.md) when finished.
 | 2026-12-17 | C08 | README: Context suggestions section; end-to-end check | commit `C08`; all `--selftest` and `test-templates-hard.js` pass on PostgreSQL 16; HTTP and browser (Chromium) runs with a stand-in model. **Not run against a real AI provider** (no key available) |
 
 - [x] P01 Analytics round 2: gap plan and 10 pattern templates (2026-12-17)
+- [x] P02 Medication templates (2026-12-17)
