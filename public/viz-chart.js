@@ -43,8 +43,22 @@
       margin: { l: 56, r: 24, t: 36, b: 56 }, height: 360, showlegend: series.length > 1, legend: { orientation: 'h', x: 0, y: 1, yanchor: 'bottom', traceorder: 'normal' }, colorway: COLORS };
     let data;
     if (spec.type === 'kpi') {
-      data = [{ type: 'indicator', mode: 'number', value: series[0].values[0], title: { text: series[0].name } }];
-      Object.assign(layout, { height: 220, showlegend: false });
+      // one card per series, three to a row
+      const cols = Math.min(3, series.length), rows = Math.ceil(series.length / cols);
+      data = series.map((s, i) => ({ type: 'indicator', mode: 'number', value: s.values[0], title: { text: s.name.replace(/_/g, ' '), font: { size: 13 } },
+        number: { font: { size: series.length > 1 ? 36 : 72 } }, ...(series.length > 1 ? { domain: { row: Math.floor(i / cols), column: i % cols } } : {}) }));
+      Object.assign(layout, { height: 90 + 130 * rows, showlegend: false }, series.length > 1 ? { grid: { rows, columns: cols, pattern: 'independent' } } : {});
+    } else if (spec.type === 'pyramid') {
+      // the first series grows to the left; the axis and the hover text show counts without the minus sign
+      const names = unique(spec.labels), top = Math.max(1, ...series.flatMap(s => s.values.map(v => v || 0)));
+      const unit = Math.pow(10, Math.floor(Math.log10(top / 4 || 1))), step = Math.max(1, Math.ceil(top / 4 / unit) * unit);
+      const ticks = []; for (let v = -Math.ceil(top / step) * step; v <= Math.ceil(top / step) * step; v += step) ticks.push(v);
+      data = series.map((s, i) => ({ type: 'bar', orientation: 'h', name: s.name, y: names, x: s.values.map(v => (i ? v : -v)), customdata: s.values,
+        hovertemplate: '%{y}: %{customdata}<extra>' + s.name + '</extra>', marker: { color: COLORS[i] } }));
+      Object.assign(layout, { barmode: 'relative', showlegend: true, height: Math.max(360, 24 * names.length + 160),
+        xaxis: { title: { text: safe(spec.valueTitle || '') }, tickvals: ticks, ticktext: ticks.map(v => String(Math.abs(v))), gridcolor: '#e1e6e9' },
+        yaxis: { type: 'category', automargin: true } });
+      layout.margin.b = 92;
     } else if (spec.type === 'pie' || spec.type === 'donut') {
       data = [{ type: 'pie', labels: unique(spec.labels), values: series[0].values, hole: spec.type === 'donut' ? 0.55 : 0, sort: false,
         textinfo: 'percent', marker: { line: { color: '#ffffff', width: 2 } } }];
@@ -186,6 +200,7 @@
       const cut = p.x.length > MAX_CATEGORIES || p.y.length > MAX_CATEGORIES;
       return { type, note: cut ? 'The chart shows the first ' + MAX_CATEGORIES + ' of each axis (' + p.x.length + ' × ' + p.y.length + ' in the rows); the table has all of them.' : undefined, x: p.x.slice(0, MAX_CATEGORIES), y: p.y.slice(0, MAX_CATEGORIES), z: p.z.slice(0, MAX_CATEGORIES).map(r => r.slice(0, MAX_CATEGORIES)), valueTitle };
     }
+    if (type === 'kpi' && !rows.length) return null;
     const base = { type, horizontal: !!figure.horizontal, stacked: !!figure.stacked, valueTitle };
     if (group) {
       const p = pivot(rows, labels, group, values[0]);
@@ -264,6 +279,10 @@
     assert.ok(!JSON.stringify(bar).includes('<a '));
     assert.deepStrictEqual(bar.data[0].marker.color, [ACCENT, NEGATIVE, ACCENT]);
     assert.throws(() => build(spec('nope')));
+    const pyramid = build({ type: 'pyramid', labels: ['0–9'], series: [{ name: 'male', values: [3] }, { name: 'female', values: [5] }] });
+    assert.deepStrictEqual([pyramid.data[0].x, pyramid.data[1].x], [[-3], [5]]);
+    assert.ok(pyramid.layout.xaxis.ticktext.every(t => !t.startsWith('-')));
+    assert.strictEqual(build({ type: 'kpi', series: [{ name: 'a', values: [1] }, { name: 'b', values: [2] }] }).data.length, 2);
     const evil = '</script><a href="x">';
     const html = page({ type: 'bar', labels: [evil], series: [{ name: evil, values: [1] }] }, { title: evil, question: evil, facts: [evil], notes: [evil] }, 'var s="</script>";');
     assert.strictEqual(html.match(/<\/script>/g).length, 2, 'only the two real script ends');
