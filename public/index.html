@@ -275,18 +275,25 @@
     <details class="card" id="tpPanel">
       <summary>Analytics templates</summary>
       <p class="an-muted">Ready-made questions on the chosen population (or the active cohort). Set the values and check the question and its SQL before you run it. No AI model is used.</p>
+      <details id="tpMine" class="tp-mine"><summary id="tpMineHead">Your templates</summary><div id="tpMineList"></div></details>
       <input type="search" id="tpSearch" class="tp-search" placeholder="Search by name, question, test or category…" aria-label="Search templates">
       <div id="tpCats" class="btn-row" role="group" aria-label="Category"></div>
       <p id="tpCount" class="an-muted" role="status"></p>
       <div id="tpList" class="tp-list"></div>
       <section id="tpAbout" class="tp-about" aria-live="polite" hidden></section>
       <div id="tpControls" class="form-grid"></div>
+      <p id="tpMissing" class="tp-why" role="alert" hidden></p>
       <div id="tpPreview" hidden>
         <p><strong id="tpEnglish"></strong></p>
         <pre id="tpSql"></pre>
         <p id="tpValues" class="an-muted"></p>
       </div>
       <div class="btn-row"><button type="button" id="tpRun" class="btn-primary" disabled>Run template</button></div>
+      <div id="tpSaveRow" class="btn-row" hidden>
+        <input type="text" id="tpTitle" maxlength="80" placeholder="Name for your template" aria-label="Name for your template">
+        <button type="button" id="tpSaveNew">Save as new template</button>
+        <button type="button" id="tpSaveChanges" hidden>Save changes</button>
+      </div>
       <label class="pe-check"><input type="checkbox" id="tpDrill"> Drill down: also list the case IDs behind each group count</label>
       <div id="tpStatus" class="status-output" role="status"></div>
     </details>

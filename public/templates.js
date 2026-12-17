@@ -16,17 +16,24 @@
   let template = null, picked = 0, latest = 0, refreshed = 0, timer = null, running = false, ready = false;
   const BADGES = { ready: 'Ready', partial: 'Partial data', unavailable: 'Not available' };
   let catalogue = [], category = '', chosenId = '', built = false, saved = {}, loads = 0;
+  let mine = [], opened = null, saving = false, checks = 0;
   let lists = {}, range = null, getters = {}, dropped = '', dependents = {}, afterBuild = [];
 
-  async function api(url, body) {
-    const r = await fetch(url, { cache: 'no-store', ...(body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) });
+  async function api(url, body, method) {
+    const r = await fetch(url, { cache: 'no-store', ...(method ? { method } : {}), ...(body ? { method: method || 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) });
     if (r.status === 401) { location.href = '/login'; throw new Error('Signed out.'); }
     const d = await r.json().catch(() => null);
     if (!r.ok || !d || !d.success) throw new Error((d && d.error) || 'HTTP ' + r.status);
     return d;
   }
   const optionsUrl = (type, extra) => '/api/templates/options?type=' + encodeURIComponent(type) + '&batchId=' + encodeURIComponent($('cqBatch').value || '') + (extra || '');
-  const setReady = ok => { ready = ok; $('tpRun').disabled = !ok || running; };
+  const setReady = ok => { ready = ok; $('tpRun').disabled = !ok || running; drawSave(); };
+  // only settings that pass the preview can be saved
+  function drawSave() {
+    $('tpSaveRow').hidden = !built;
+    $('tpSaveChanges').hidden = !(opened && template && opened.templateId === template.id);
+    $('tpSaveNew').disabled = $('tpSaveChanges').disabled = !ready || saving;
+  }
   const sourceOf = (key, rule) => rule.source || SOURCES[key] || null;
   const labelOf = (key, rule) => rule.label || key;
 
@@ -316,6 +323,7 @@
     latest++; setReady(false); dropped = '';
     if (built) saved = parameters();
     if (!mineTemplate || !t) return;
+    checkSaved();
     if (t.status === 'unavailable') { built = false; $('tpControls').replaceChildren(); clearPreview(); return say('info', 'Choose another population or template to run one.'); }
     await loadLists();
     if (mine !== refreshed || template !== mineTemplate) return;
@@ -323,9 +331,10 @@
     preview();
   }
 
-  async function pick(id) {
+  async function pick(id, from) {
     const mine = ++picked;
-    chosenId = id; refreshed++; latest++; template = null; built = false; saved = {}; dropped = ''; setReady(false); clearPreview(); $('tpControls').replaceChildren(); say('', '');
+    opened = from || null; checks++; $('tpMissing').hidden = true; $('tpTitle').value = from ? from.title : '';
+    chosenId = id; refreshed++; latest++; template = null; built = false; saved = from ? from.spec.parameters : {}; dropped = ''; setReady(false); clearPreview(); $('tpControls').replaceChildren(); say('', '');
     drawLibrary(); drawAbout();
     const again = $('tpList').querySelector('[data-id="' + id + '"]');
     if (again) again.focus();
@@ -355,6 +364,93 @@
     if (await loadCatalogue()) await configure();
   }
 
+  // ---- your own templates ----
+  // which saved values the current data does not have (checked against the saved copy, not the controls)
+  async function checkSaved() {
+    const seq = ++checks, item = opened, rules = template.params, out = [];
+    $('tpMissing').hidden = true;
+    if (!item) return;
+    if (item.outdated) out.push('The built-in template has changed since this was saved: check every setting.');
+    try {
+      for (const [key, value] of Object.entries(item.spec.parameters)) {
+        const rule = rules[key];
+        if (!rule) continue;
+        if (rule.type === 'concept') {
+          for (const c of [].concat(value)) {
+            const d = await api(optionsUrl(rule.domain + '-concepts', '&limit=200&q=' + encodeURIComponent(c.code)));
+            if (!d.truncated && !d.items.some(i => i.code === c.code && (i.system || null) === (c.system || null))) out.push((c.display || c.code) + ' is not in this population.');
+          }
+        } else if (rule.type === 'value') {
+          const test = rule.for && item.spec.parameters[rule.for];
+          const d = await api(optionsUrl(sourceOf(key, rule), test ? '&code=' + encodeURIComponent(test.code) + (test.system ? '&system=' + encodeURIComponent(test.system) : '') : ''));
+          const gone = [].concat(value).filter(v => !d.items.some(i => i.value === v));
+          if (gone.length && !d.truncated) out.push(labelOf(key, rule) + ' "' + gone.join(', ') + '" is not in this population, so it is not applied.');
+        } else if (rule.type === 'period' && value.kind === 'absolute') {
+          const d = await api(optionsUrl('available-date-range'));
+          if (d.from && (value.from > d.to || value.to < d.from)) out.push('The saved dates are outside the dates in this population.');
+        }
+      }
+    } catch (e) { out.push('The saved values could not be checked: ' + e.message); }
+    if (seq !== checks) return;
+    $('tpMissing').textContent = out.join(' ');
+    $('tpMissing').hidden = !out.length;
+  }
+
+  function drawMine() {
+    $('tpMineHead').textContent = 'Your templates (' + mine.length + ')';
+    if (!mine.length) return $('tpMineList').replaceChildren(el('p', 'None yet. Choose a template below, set it up, then save it.', 'an-muted'));
+    $('tpMineList').replaceChildren(...mine.map(item => {
+      const row = el('div', undefined, 'tp-mine-row'), name = el('span'), base = entry(item.templateId);
+      name.append(el('strong', item.title), el('span', ' ' + (base ? base.title : 'Built-in template no longer exists') + (item.outdated ? ' (changed since saved)' : ''), 'an-muted'));
+      const button = (text, work, off) => {
+        const b = el('button', text); b.type = 'button'; b.disabled = !!off; b.setAttribute('aria-label', text + ' ' + item.title);
+        b.addEventListener('click', work); return b;
+      };
+      row.append(name, button('Open', () => pick(item.templateId, item), !base), button('Rename', () => rename(item)), button('Duplicate', () => duplicate(item), item.outdated), button('Delete', () => remove(item)));
+      return row;
+    }));
+  }
+
+  async function loadMine() {
+    try { mine = (await api('/api/my-templates')).templates; drawMine(); }
+    catch (e) { $('tpMineList').replaceChildren(el('p', 'Your templates are unavailable: ' + e.message, 'tp-why')); }
+  }
+
+  // one change at a time, then the list is read again
+  async function change(work, done) {
+    if (saving) return;
+    saving = true; drawSave();
+    try { await work(); say('success', done); }
+    catch (e) { say('error', e.message); }
+    await loadMine();
+    saving = false; drawSave();
+  }
+  const url = item => '/api/my-templates/' + encodeURIComponent(item.id);
+  const rename = item => {
+    const title = (prompt('New name for this template:', item.title) || '').trim();
+    if (title) change(async () => {
+      const d = await api(url(item), { title, version: item.version }, 'PUT');
+      if (opened && opened.id === item.id) { opened = d.template; $('tpTitle').value = d.template.title; }
+    }, 'Renamed.');
+  };
+  const duplicate = item => change(() => api('/api/my-templates', { title: ('Copy of ' + item.title).slice(0, 80), description: item.description, spec: item.spec }), 'Duplicated.');
+  const remove = item => {
+    if (confirm('Delete the template "' + item.title + '"?')) change(async () => {
+      await api(url(item), undefined, 'DELETE');
+      if (opened && opened.id === item.id) { opened = null; checks++; $('tpMissing').hidden = true; }
+    }, 'Deleted.');
+  };
+  function save(asNew) {
+    const title = $('tpTitle').value.trim();
+    if (!title) { say('error', 'Type a name for your template.'); return $('tpTitle').focus(); }
+    if (!asNew && !$('tpMissing').hidden && !confirm('Some saved values are not in this data. Saving keeps only what is set now. Save anyway?')) return;
+    const body = { title, spec: spec() };
+    change(async () => {
+      const d = asNew ? await api('/api/my-templates', body) : await api(url(opened), { ...body, version: opened.version }, 'PUT');
+      opened = d.template; checks++; $('tpMissing').hidden = true;
+    }, 'Saved "' + title + '" in your templates.');
+  }
+
   async function run() {
     if (!ready || running) return;
     running = true; setReady(ready);
@@ -369,6 +465,8 @@
   }
 
   $('tpSearch').addEventListener('input', drawLibrary);
+  $('tpSaveNew').addEventListener('click', () => save(true));
+  $('tpSaveChanges').addEventListener('click', () => save(false));
   // typing in a concept search box is not a change to the question
   $('tpControls').addEventListener('input', e => { if (!(e.target.dataset && e.target.dataset.search)) later(); });
   $('tpControls').addEventListener('change', e => { if (e.target.tagName === 'SELECT') later(); });
@@ -376,5 +474,5 @@
   document.addEventListener('population-changed', refresh);
   $('cqBatch').addEventListener('change', refresh);
   setReady(false);
-  loadCatalogue();
+  loadCatalogue().then(loadMine);
 })();

@@ -161,3 +161,6 @@ button.tp-item[aria-pressed=true]{background:var(--accent-l);box-shadow:inset 3p
 .tp-about{margin:14px 0;font-size:13.5px}
 .tp-about ul{margin:4px 0;padding-left:20px}
 .tp-why{color:var(--danger)}
+.tp-mine{margin:0 0 10px}
+.tp-mine-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.tp-mine-row>span{flex:1;min-width:200px}

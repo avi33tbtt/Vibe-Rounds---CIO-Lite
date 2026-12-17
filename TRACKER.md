@@ -73,7 +73,6 @@ Read that section first; open the blueprint only for the part a task names. Ever
 **First templates**
 
 **Saving your own**
-- [ ] T05b (S) UI: save, rename, duplicate, open, delete; warn when a saved value is not in the current data
 
 **Rest of the catalog**
 - [ ] T06a (S) Medication, procedure, immunization frequency
