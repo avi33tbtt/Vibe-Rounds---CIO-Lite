@@ -134,7 +134,7 @@ const requiredPermission = (method, p) => {
   // Cohorts apply to everyone's queries: changing them is for administrators
   if (method !== 'GET' && method !== 'HEAD' && /^\/api\/cohorts(\/|$)/.test(normPath(p))) return 'settings:write';
   if (method !== 'POST') return 'app:access';
-  if (/^\/api\/(import-fhir|init-schema)$/.test(normPath(p))) return 'data:import';
+  if (/^\/api\/(import-fhir|init-schema|ehr\/(test|fetch|jobs\/[^/]+\/cancel))$/.test(normPath(p))) return 'data:import';
   if (/^\/api\/(overrides|lab-ranges\/settings|lab-ranges\/import)$/.test(normPath(p))) return 'settings:write';
   return /^\/api\/llm\//.test(normPath(p)) ? 'settings:write' : 'app:access';   // only administrators hold it
 };

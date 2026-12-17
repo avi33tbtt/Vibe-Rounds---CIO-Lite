@@ -9,7 +9,7 @@ const { Readable } = require('stream');
 const { coverageRow, claimRow, claimsCovered } = require('./insurance-rows');
 
 // Routes that write data. They need the data:import permission (sign-in gate) AND the import password.
-const GATED = new Set(['/api/import-fhir', '/api/init-schema']);
+const GATED = new Set(['/api/import-fhir', '/api/init-schema', '/api/ehr/test', '/api/ehr/fetch']);   // ehr: outbound requests and imports
 // Deleting a batch or group needs them too
 const DELETE_GATED = /^\/api\/(batches|batch-groups)\//;
 const gated = req => (req.method === 'POST' && GATED.has(normPath(req.path))) || (req.method === 'DELETE' && DELETE_GATED.test(normPath(req.path)));

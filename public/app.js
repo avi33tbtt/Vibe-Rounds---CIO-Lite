@@ -1,7 +1,7 @@
 'use strict';
 // Import password: asked once per browser tab (kept in sessionStorage) and sent in the X-Import-Password header
 (function () {
-  const GATED = ['/api/import-fhir', '/api/init-schema'], KEY = 'cioImportPw', realFetch = window.fetch.bind(window);
+  const GATED = ['/api/import-fhir', '/api/init-schema', '/api/ehr/test', '/api/ehr/fetch'], KEY = 'cioImportPw', realFetch = window.fetch.bind(window);
   const get = () => { try { return sessionStorage.getItem(KEY) || ''; } catch (e) { return ''; } };
   const set = v => { try { v ? sessionStorage.setItem(KEY, v) : sessionStorage.removeItem(KEY); } catch (e) {} };
   // Status 403, so that it does not look like a sign-in problem
