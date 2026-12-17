@@ -1,11 +1,13 @@
 'use strict';
 // Analytics templates: the catalog and the preview. The browser sends a specification, never SQL; the English question and
-// the SQL are both made from it here. Preview runs nothing (running is POST /api/templates/run, not built yet).
+// the SQL are both made from it here. Preview runs nothing.
 //
 //   GET  /api/templates          -> { templates: [{ id, version, title, category, description }] }
 //   GET  /api/templates/:id      -> { template: { ..., unit, grain, population, params } }
 //   POST /api/templates/preview  { spec } -> { english, sql, values, mode, drilldown, spec, spec_hash, warnings, errors }
 //        A specification that does not check out answers with errors: [{ path, message }] and no SQL.
+//   POST /api/templates/run      { spec, drilldown?, enrich? } -> the result of a plain-English run, plus english, spec,
+//        values, spec_hash and warnings. enrich (V3 / V5): 'all' or a list of domains. The SQL is compiled here again.
 //
 // The population is the picker's (spec.scope.batch_id). An active cohort wins over it, and the server writes it into the
 // specification whatever the browser sent, so the English question names what a run would use.
@@ -14,6 +16,8 @@
 const { compile } = require('./tpl-compile');
 const { english } = require('./tpl-english');
 const cohorts = require('./cohort-store');
+const { runQuery } = require('./routes-custom');
+const { normalizeEnrich } = require('./enrich-keys');
 
 const DEFINITIONS = [...require('./tpl-catalog-people')];
 const byId = new Map(DEFINITIONS.map(d => [d.id, d]));
@@ -38,15 +42,35 @@ function withCohort(spec, cohort) {
   return { ...spec, scope };
 }
 
-function preview(input, cohort) {
+function prepare(input, cohort, enrich) {
   if (!isObject(input)) throw bad('Send a specification as { "spec": { ... } }.');
   const def = find(input.template_id);
-  const r = compile(withCohort(input, cohort), def);
+  return { def, r: compile(withCohort(input, cohort), def, { enrich }) };
+}
+
+function preview(input, cohort) {
+  const { def, r } = prepare(input, cohort);
   if (!r.ok) return { english: null, sql: null, values: [], warnings: [], errors: r.errors };
   return { english: english(r.spec, def), sql: r.sql, values: r.values, mode: r.mode, drilldown: r.drilldown, spec: r.spec, spec_hash: r.spec_hash, warnings: r.warnings, errors: [] };
 }
 
-function register(app) {
+const SMALL = 5;
+// Small groups are shown, with a warning
+const smallGroups = rows => rows.some(r => typeof r.patients === 'number' && r.patients > 0 && r.patients < SMALL)
+  ? [`Some counts are under ${SMALL} patients: read them with care.`] : [];
+
+async function run(getPool, body, cohort) {
+  const b = body || {}, enrich = normalizeEnrich(b.enrich) || [];
+  const { def, r } = prepare(b.spec, cohort, enrich);
+  if (!r.ok) throw bad(r.errors.map(e => (e.path ? e.path + ': ' : '') + e.message).join(' '));
+  // the same cohort the specification names, even if another is activated meanwhile
+  const out = await runQuery(getPool, { sql: r.sql, values: r.values, mode: r.mode, enrich, batchId: r.spec.scope.batch_id, title: r.title,
+    drilldown: b.drilldown === true && r.drilldown, cohort });
+  if (b.drilldown === true && !r.drilldown) out.drilldown = { available: false, reason: r.drilldownReason };
+  return { ...out, english: english(r.spec, def), spec: r.spec, spec_hash: r.spec_hash, values: r.values, warnings: [...r.warnings, ...smallGroups(out.rows)] };
+}
+
+function register(app, getPool) {
   const route = (method, path, what, work) => app[method](path, async (req, res) => {
     res.set('Cache-Control', 'no-store');
     try { res.json({ success: true, ...(await work(req)) }); }
@@ -58,6 +82,7 @@ function register(app) {
   route('get', '/api/templates', 'Listing templates', () => ({ templates: DEFINITIONS.map(summary) }));
   route('get', '/api/templates/:id', 'Reading a template', req => ({ template: detail(find(req.params.id)) }));
   route('post', '/api/templates/preview', 'Template preview', async req => preview(req.body && req.body.spec, await cohorts.active()));
+  route('post', '/api/templates/run', 'Running the template', async req => run(getPool, req.body, await cohorts.active()));
 }
 
 module.exports = { register, preview, DEFINITIONS };

@@ -118,7 +118,7 @@ function parsePlanReply(text) {
 
 // Companion query: the same grouping plus the patient ids behind each row. Any failure only means "not available".
 // The ids go to the browser only; nothing here reaches the model.
-async function drill(client, scopeWith, sql, mode, rawRows, clean) {
+async function drill(client, scopeWith, sql, mode, rawRows, clean, values) {
   const no = reason => ({ available: false, reason });
   const d = drilldownSql(sql);
   if (d.error) return no(d.error);
@@ -126,7 +126,7 @@ async function drill(client, scopeWith, sql, mode, rawRows, clean) {
   if (!c.ok) return no(c.error);
   try {
     await client.query('SAVEPOINT dd');
-    const r = await client.query(`${scopeWith}, custom_q AS (${c.sql}) SELECT * FROM custom_q LIMIT ${DD_MAX_GROUPS + 1}`);
+    const r = await client.query(`${scopeWith}, custom_q AS (${c.sql}) SELECT * FROM custom_q LIMIT ${DD_MAX_GROUPS + 1}`, values);
     return { available: true, cap: DD_CAP, rows: drilldownMatch(rawRows.map(clean), d, r.rows.map(clean)) };
   } catch (e) {
     await client.query('ROLLBACK TO SAVEPOINT dd').catch(() => {});
@@ -147,15 +147,7 @@ function register(app, readPoolOrGetter) {
   });
   const modeOf = v => { const m = String(v || '').toLowerCase(); if (!MODES.includes(m)) throw bad('mode must be one of ' + MODES.join(', ')); return m; };
 
-  // Runs work(client) inside a read-only transaction on the verified read-only connection
-  async function readOnly(work) {
-    const client = await (await verifyReadOnly(getPool())).connect();
-    try {
-      await client.query('BEGIN READ ONLY');
-      await client.query('SET LOCAL statement_timeout = 60000');
-      return await work(client);
-    } finally { await client.query('ROLLBACK').catch(() => {}); client.release(); }
-  }
+  const readOnly = work => inReadOnly(getPool, work);
 
   route('get', '/api/analytics/custom/batches', 'Batch list', () => readOnly(async client => ({ batches: (await listTables(client)).batches })));
 
@@ -211,28 +203,44 @@ function register(app, readPoolOrGetter) {
     const mode = modeOf(b.mode), c = checkQuery(b.sql, mode);
     if (!c.ok) throw bad(c.error);
     const enrich = enrichOf(mode, b.enrich);
-    return readOnly(async client => {
-      const scope = await buildScope(client, b.batchId, enrich);
-      let r;
-      try { r = await client.query(`${scope.with}, custom_q AS (${c.sql}) SELECT * FROM custom_q LIMIT ${MAX_ROWS + 1}`); }
-      catch (e) { throw bad('The query could not run: ' + String(e.message).slice(0, 300)); }
-      const clean = v => (v instanceof Date ? v.toISOString().slice(0, 10) : v);
-      const cleanRow = row => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, clean(v)]));
-      const rows = r.rows.slice(0, MAX_ROWS);
-      // records that took an approved code (domain names come from a fixed list)
-      let counts = null;
-      if (enrich.length) counts = (await client.query(`${scope.with} SELECT ${scope.enrich.map(d => `(SELECT count(*)::int FROM ${d} WHERE code_source = 'enriched') AS ${d}`).join(', ')}`)).rows[0];
-      const drilldown = b.drilldown === true ? await drill(client, scope.with, c.sql, mode, rows, cleanRow) : null;
-      return {
-        ...(drilldown ? { drilldown } : {}),
-        title: String(b.title || 'Custom analytic').slice(0, 80), mode, sql: c.sql,
-        scope: { patients: scope.patients, batches: scope.batches, asOf: scope.asOf, ...(scope.cohort ? { cohort: scope.cohort } : {}), ...(enrich.length ? { enrich: { domains: scope.enrich, counts } } : {}) },
-        columns: r.fields.map(f => f.name),
-        rows: rows.map(cleanRow),
-        truncated: r.rows.length > MAX_ROWS
-      };
-    });
+    return runQuery(getPool, { sql: c.sql, mode, enrich, batchId: b.batchId, title: b.title, drilldown: b.drilldown === true });
   });
 }
 
-module.exports = { register, buildMessages, buildChatMessages, cleanChat, parsePlanReply };
+// Runs work(client) inside a read-only transaction on the verified read-only connection
+async function inReadOnly(getPool, work) {
+  const client = await (await verifyReadOnly(getPool())).connect();
+  try {
+    await client.query('BEGIN READ ONLY');
+    await client.query('SET LOCAL statement_timeout = 60000');
+    return await work(client);
+  } finally { await client.query('ROLLBACK').catch(() => {}); client.release(); }
+}
+
+// The one run step, for plain-English queries and templates. sql has already passed checkQuery for this mode; values are
+// its $1, $2, ... (templates). cohort: leave out for the active one, null for none (as buildScope).
+function runQuery(getPool, { sql, values = [], mode, enrich = [], batchId, title, drilldown, cohort }) {
+  return inReadOnly(getPool, async client => {
+    const scope = await buildScope(client, batchId, enrich, cohort);
+    let r;
+    try { r = await client.query(`${scope.with}, custom_q AS (${sql}) SELECT * FROM custom_q LIMIT ${MAX_ROWS + 1}`, values); }
+    catch (e) { throw bad('The query could not run: ' + String(e.message).slice(0, 300)); }
+    const clean = v => (v instanceof Date ? v.toISOString().slice(0, 10) : v);
+    const cleanRow = row => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, clean(v)]));
+    const rows = r.rows.slice(0, MAX_ROWS);
+    // records that took an approved code (domain names come from a fixed list)
+    let counts = null;
+    if (enrich.length) counts = (await client.query(`${scope.with} SELECT ${scope.enrich.map(d => `(SELECT count(*)::int FROM ${d} WHERE code_source = 'enriched') AS ${d}`).join(', ')}`)).rows[0];
+    const dd = drilldown ? await drill(client, scope.with, sql, mode, rows, cleanRow, values) : null;
+    return {
+      ...(dd ? { drilldown: dd } : {}),
+      title: String(title || 'Custom analytic').slice(0, 80), mode, sql,
+      scope: { patients: scope.patients, batches: scope.batches, asOf: scope.asOf, ...(scope.cohort ? { cohort: scope.cohort } : {}), ...(enrich.length ? { enrich: { domains: scope.enrich, counts } } : {}) },
+      columns: r.fields.map(f => f.name),
+      rows: rows.map(cleanRow),
+      truncated: r.rows.length > MAX_ROWS
+    };
+  });
+}
+
+module.exports = { register, runQuery, buildMessages, buildChatMessages, cleanChat, parsePlanReply };

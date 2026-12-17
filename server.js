@@ -50,7 +50,7 @@ rangeRoutes.register(app, pool, () => readPool);
 savedRoutes.register(app, pool);
 cohortRoutes.register(app, () => readPool, pool);
 chatRoutes.register(app, pool);
-templateRoutes.register(app);
+templateRoutes.register(app, () => readPool);
 
 app.use(express.static(path.join(__dirname, 'public')));
 
