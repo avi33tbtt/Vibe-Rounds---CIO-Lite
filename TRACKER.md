@@ -86,7 +86,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 
 
 ### Context suggestions (L, split; see PLAN.md "Context suggestions")
-- [ ] C04 (S) Templates `reading-interval` and `diagnosis-test-coverage` (V4), self-test, run on PostgreSQL
 - [ ] C05 (S) `routes-context.js`: `/api/context/diagnoses` and `POST /api/ai/context/suggest` with status per suggestion from the data
 - [ ] C06 (S) `POST /api/context/run`: element and pathway runs through the template run
 - [ ] C07 (S) UI `public/context.js`: diagnosis picker, AI-suggested element and pathway cards with status, click to run, results in Output

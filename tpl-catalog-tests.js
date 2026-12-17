@@ -114,5 +114,40 @@ per AS (SELECT pop.patient_id, count(obs.patient_id)::int AS tests FROM pop LEFT
     sql: () => `SELECT tests AS tests_per_patient, count(DISTINCT patient_id)::int AS patients,
   round(100.0 * count(DISTINCT patient_id) / sum(count(DISTINCT patient_id)) OVER (), 1) AS percent
 FROM per GROUP BY 1 ORDER BY 1`
+  },
+  {
+    id: 'reading-interval', version: 1, title: 'Time between readings of a test', category: 'Tests',
+    description: 'For one test, how long the gaps between a patient\'s consecutive readings are, compared with a target interval in hours (for example 6-hourly temperature). Gaps are grouped as within the target, up to twice the target, and longer; patients with a single reading are shown on their own.',
+    unit: 'patients', grain: 'group', requires: ['patient', { domain: 'observation', dates: true }], dates: true,
+    params: { ...filters(), measure: { type: 'concept', domain: 'observation', required: true, label: 'Test' },
+      interval_hours: { type: 'integer', min: 1, max: 8760, default: 6, label: 'Target interval (hours)' }, period: { type: 'period', label: 'Period' } },
+    example: { measure: example.measure },
+    notes: ['Only readings that carry a time of day are used: a reading with a date alone says nothing about the hours between it and the next, so it is left out. Times are compared as recorded, without time-zone correction.',
+      'Gaps are counted between consecutive readings of one patient; a missing reading makes a long gap, not a short one. A gap in the record is not proof that no reading was taken.'],
+    english: 'How far apart in time were consecutive {measure} readings of {population}[, recorded as {gender}][, {age}][, {period}], compared with every {interval_hours} hours?',
+    ctes: t => `${obs(`${measure(t)} AND ${during(t)} AND j->>'effectiveDateTime' ~ '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}'`, true)},
+gaps AS (SELECT patient_id, effective_date - lag(effective_date) OVER (PARTITION BY patient_id ORDER BY effective_date) AS gap, count(*) OVER (PARTITION BY patient_id) AS n FROM obs)`,
+    sql: t => { const h = t.bind(t.param('interval_hours')); return `SELECT CASE WHEN gap IS NULL THEN 'only one reading' WHEN gap <= make_interval(hours => ${h}::int) THEN 'within ' || ${h}::int || ' hours'
+  WHEN gap <= make_interval(hours => 2 * ${h}::int) THEN 'up to ' || 2 * ${h}::int || ' hours' ELSE 'longer than ' || 2 * ${h}::int || ' hours' END AS gap_between_readings,
+  count(gap)::int AS gaps, count(DISTINCT patient_id)::int AS patients,
+  round(100.0 * count(gap) / nullif(sum(count(gap)) OVER (), 0), 1) AS percent,
+  round((extract(epoch FROM percentile_cont(0.5) WITHIN GROUP (ORDER BY gap)) / 3600)::numeric, 1) AS median_gap_hours
+FROM gaps WHERE gap IS NOT NULL OR n = 1 GROUP BY 1 ORDER BY min(gap) NULLS FIRST`; }
+  },
+  {
+    id: 'diagnosis-test-coverage', version: 1, title: 'Patients with a test in a period', category: 'Tests',
+    description: 'How many of the patients in the population have at least one result of one test in a period (the last 12 months by default), and how many have none. On a population by diagnosis this is a screening or follow-up check, for example HbA1c in the last year.',
+    unit: 'patients', denominator: 'The percentage is of all the patients in the population, with or without the test.', grain: 'patient',
+    requires: ['patient', { domain: 'observation', dates: true }], dates: true,
+    params: { ...filters(), measure: { type: 'concept', domain: 'observation', required: true, label: 'Test' },
+      period: { type: 'period', required: true, default: { kind: 'relative', value: 12, unit: 'month' }, label: 'Period' } },
+    example: { measure: example.measure },
+    notes: ['Results without a date are left out. No result recorded does not mean that no test was done. Any result of the test counts, whatever its value or unit.'],
+    english: 'How many of the {population}[, recorded as {gender}][, {age}] had at least one {measure} result {period}?',
+    ctes: t => obs(`${measure(t)} AND ${during(t)}`, true),
+    sql: () => `SELECT (SELECT count(*) FROM pop)::int AS patients, count(DISTINCT patient_id)::int AS with_test,
+  (SELECT count(*) FROM pop)::int - count(DISTINCT patient_id)::int AS without_test,
+  round(100.0 * count(DISTINCT patient_id) / nullif((SELECT count(*) FROM pop), 0), 1) AS percent
+FROM obs`
   }
 ];

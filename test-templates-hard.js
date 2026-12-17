@@ -30,6 +30,19 @@ ob('g5', 'p6', '2339-0', -5, 'mg/dL');                                        //
 ob('g6', 'p1', '2339-0', 999, 'mg/dL', '2025-02-30');                      // no such day: the import skips the record
 for (let i = 0; i < MONTHS; i++) ob(`m${i}`, 'p7', 'long', 1, 'u', `${1930 + Math.floor(i / 12)}-${String(i % 12 + 1).padStart(2, '0')}-15`);
 const BUNDLE = { resourceType: 'Bundle', type: 'collection', entry: entries };
+// A small batch of its own for the time-of-day templates (C04): 6 patients with fever (SNOMED 386661006), temperatures LOINC 8310-5.
+const TIME = []; const tAdd = r => TIME.push({ resource: r });
+for (let i = 1; i <= 7; i++) tAdd({ resourceType: 'Patient', id: `t${i}`, gender: i % 2 ? 'female' : 'male', birthDate: '1980-01-01' });
+for (let i = 1; i <= 6; i++) tAdd({ resourceType: 'Condition', id: `td${i}`, subject: subject(`t${i}`), code: code(SNOMED, '386661006'), onsetDateTime: '2025-03-01' });
+let tn = 0; const temp = (p, when, value = 37) => tAdd({ resourceType: 'Observation', id: `tt${++tn}`, status: 'final', subject: subject(p), code: code(LOINC, '8310-5'), valueQuantity: { value, unit: 'Cel' }, effectiveDateTime: when });
+temp('t1', '2025-03-01T00:00:00Z'); temp('t1', '2025-03-01T06:00:00Z'); temp('t1', '2025-03-01T14:00:00Z'); temp('t1', '2025-03-02T14:00:00Z');   // gaps 6, 8 and 24 hours
+temp('t2', '2025-03-01T08:00:00Z');                                                                                                      // one reading
+temp('t3', '2025-03-01'); temp('t3', '2025-03-02');                                                                                      // date only: left out
+temp('t4', '2025-03-01T00:00:00Z'); temp('t4', '2025-03-01T05:00:00Z', 38.5);                                                           // gap 5 hours
+temp('t5', '2024-01-01T00:00:00Z');                                                                                                      // old: outside a short period
+tAdd({ resourceType: 'Observation', id: 'tt-other', status: 'final', subject: subject('t6'), code: code(LOINC, '9279-1'), valueQuantity: { value: 16, unit: '/min' }, effectiveDateTime: '2025-03-01T10:00:00Z' });
+tAdd({ resourceType: 'Condition', id: 'td-other', subject: subject('t7'), code: code(SNOMED, 'other'), onsetDateTime: '2025-03-01' }); temp('t7', '2025-03-01T01:00:00Z'); temp('t7', '2025-03-01T02:00:00Z');   // another diagnosis
+const TIMEBUNDLE = { resourceType: 'Bundle', type: 'collection', entry: TIME };
 
 // ---- running ------------------------------------------------------------------------------------------------------
 let cookie = '';
@@ -52,12 +65,12 @@ async function checks() {
   const glucose = { measure: test(LOINC, '2339-0'), unit: 'mg/dL' };
   const params = { 'patients-with-diagnosis': { diagnosis: diag(SNOMED, 'X') }, 'patients-with-two-diagnoses': { diagnosis_a: diag(SNOMED, 'X'), diagnosis_b: diag(SNOMED, 'all') },
     'co-occurring-diagnoses': { diagnosis: diag(SNOMED, 'X') }, 'cohort-a-vs-b': { diagnosis_a: diag(SNOMED, 'X'), diagnosis_b: diag(ICD, 'X') },
-    'test-value-distribution': glucose, 'test-mean-median': glucose, 'test-trend': glucose, 'abnormal-results': glucose };
+    'reading-interval': { measure: test(LOINC, '2339-0') }, 'diagnosis-test-coverage': { measure: test(LOINC, '2339-0') }, 'test-value-distribution': glucose, 'test-mean-median': glucose, 'test-trend': glucose, 'abnormal-results': glucose };
   const { DEFINITIONS } = require('./routes-templates');
   const both = {}, failed = [];
   for (const d of DEFINITIONS) {
     try {
-      const one = await run(d.id, params[d.id]), two = await run(d.id, params[d.id], '');
+      const one = await run(d.id, params[d.id]), two = await run(d.id, params[d.id], 'group:hardone');   // hardone and hardone_2 hold the same records
       assert.deepStrictEqual(two.rows, one.rows, 'repeated records changed the result');
       both[d.id] = two;
     } catch (e) { failed.push(`${d.id}: ${e.message.split('\n')[0]}`); }
@@ -100,7 +113,7 @@ async function checks() {
     parameters, population: { cohort_type: 'diagnosis', concept }, scope: { batch_id: batch } } });
   const pc = async (c, batch) => (await runDx('patient-count', c, {}, batch)).rows[0].patients;
   assert.deepStrictEqual([await pc(diag(SNOMED, 'X')), await pc(diag(ICD, 'X')), await pc(diag(SNOMED, 'all')), await pc(diag(SNOMED, 'nothing'))], [1, 1, MANY, 0]);
-  assert.deepStrictEqual([await pc(diag(SNOMED, 'X'), ''), await pc(diag(SNOMED, 'all'), '')], [1, MANY]);
+  assert.deepStrictEqual([await pc(diag(SNOMED, 'X'), 'group:hardone'), await pc(diag(SNOMED, 'all'), 'group:hardone')], [1, MANY]);
   const dxGlucose = await runDx('test-mean-median', diag(SNOMED, 'X'), { measure: test(LOINC, '2339-0'), unit: 'mg/dL', group_by: 'gender' });
   assert.strictEqual(sum(dxGlucose.rows, 'tests'), 1, 'only the glucose result of the one patient with diagnosis X');
   const dxIcd = await runDx('test-mean-median', diag(ICD, 'X'), { measure: test(LOINC, '2339-0'), unit: 'mg/dL', group_by: 'gender' });
@@ -108,6 +121,37 @@ async function checks() {
   assert.strictEqual((await runDx('patient-count', diag(SNOMED, 'X'), { gender: ['male'] })).rows[0].patients, 0, 'the filters still apply (p1 is female)');
   assert.deepStrictEqual((await runDx('patient-count', diag(SNOMED, 'X'))).drilldown.rows[0].ids, ['p1'], 'drill-down lists the patient');
   assert.ok((await runDx('patient-count', diag(SNOMED, 'X'))).english.startsWith('How many patients with code X are there?'));
+  // time-of-day templates (C04), batch hardtime: patients with fever (t1-t6); t7 has another diagnosis
+  const fever = diag(SNOMED, '386661006'), temp8 = test(LOINC, '8310-5');
+  const ri = (hours, extra = {}, concept = fever) => runDx('reading-interval', concept, { measure: temp8, interval_hours: hours, ...extra }, 'batch:hardtime');
+  const by = (res, label) => find(res.rows, { gap_between_readings: label });
+  let r6 = await ri(6);
+  assert.deepStrictEqual(r6.rows.map(r => r.gap_between_readings), ['only one reading', 'within 6 hours', 'up to 12 hours', 'longer than 12 hours'], 'ordered by gap');
+  assert.deepStrictEqual([by(r6, 'only one reading').patients, by(r6, 'only one reading').gaps], [2, 0], 't2 and t5 have one reading each (t5 is old, but there is no period here); t3 has dates only and is left out');
+  assert.deepStrictEqual([by(r6, 'within 6 hours').gaps, by(r6, 'within 6 hours').patients, by(r6, 'up to 12 hours').gaps, by(r6, 'longer than 12 hours').gaps], [2, 2, 1, 1], 'gaps 6 and 5 within; 8 up to 12; 24 longer');
+  assert.strictEqual(Number(by(r6, 'within 6 hours').median_gap_hours), 5.5);
+  assert.strictEqual(sum(r6.rows, 'gaps'), 4);
+  const r5 = await ri(5);
+  assert.deepStrictEqual([by(r5, 'within 5 hours').gaps, by(r5, 'up to 10 hours').gaps, by(r5, 'longer than 10 hours').gaps], [1, 2, 1], 'the target moves the bands: 5 within; 6 and 8 up to 10; 24 longer');
+  const rp = await ri(6, { period: { kind: 'absolute', from: '2025-01-01', to: '2025-12-31' } });
+  assert.strictEqual(by(rp, 'only one reading').patients, 1, 'the 2024 reading of t5 is outside the period');
+  assert.strictEqual(sum(rp.rows, 'gaps'), 4);
+  assert.ok(!r6.rows.some(r => /t7/.test(JSON.stringify(r))) && (await ri(6, {}, diag(SNOMED, 'other'))).rows.map(r => r.gaps).join() === '1', 'the diagnosis population decides whose readings count: t7 has two readings 1 hour apart, so one gap');
+  assert.deepStrictEqual(by(r6, 'longer than 12 hours').patients, 1);
+  assert.deepStrictEqual(r6.drilldown.rows[r6.rows.findIndex(r => r.gap_between_readings === 'longer than 12 hours')].ids, ['t1'], 'drill-down names the patient behind a band');
+  assert.strictEqual((await ri(6, { gender: ['male'] })).rows.length > 0, true);
+  // one date-time reading and no pair: the only-one-reading row, nothing else
+  const one = await runDx('reading-interval', diag(SNOMED, '386661006'), { measure: test(LOINC, '9279-1'), interval_hours: 6 }, 'batch:hardtime');
+  assert.deepStrictEqual(one.rows.map(r => [r.gap_between_readings, r.gaps, r.patients]), [['only one reading', 0, 1]], 't6 has fever and one respiratory-rate reading');
+  const cov = (parameters, concept = fever, batch = 'batch:hardtime') => runDx('diagnosis-test-coverage', concept, { measure: temp8, ...parameters }, batch);
+  const abs = { period: { kind: 'absolute', from: '2025-01-01', to: '2025-12-31' } };
+  const c1 = (await cov(abs)).rows[0];
+  assert.deepStrictEqual([c1.patients, c1.with_test, c1.without_test, Number(c1.percent)], [6, 4, 2, 66.7], 't1-t4 have a dated temperature in 2025 (t3 date only counts, it has a date); t5 old, t6 has none');
+  const c2 = (await cov({})).rows[0];
+  assert.ok(c2.patients === 6 && c2.with_test <= 4, 'the default period is the last 12 months back from the as-of date');
+  assert.strictEqual((await cov(abs, diag(SNOMED, 'nothing'))).rows[0].patients, 0);
+  assert.deepStrictEqual((await cov(abs, fever, '')).rows[0].with_test, 4, 'all batches (the fever patients are only in hardtime)');
+  assert.deepStrictEqual((await cov(abs)).drilldown.rows[0].ids.sort(), ['t1', 't2', 't3', 't4'], 'drill-down lists the patients with the test');
   const count = await run('patient-count');
   assert.strictEqual(count.rows[0].patients, MANY);
   assert.strictEqual(count.drilldown.rows[0].ids.length, count.drilldown.cap);
@@ -127,7 +171,8 @@ async function checks() {
     for (let i = 0; ; i++) { try { await fetch(BASE + '/login'); break; } catch (e) { if (i > 50) throw new Error('The server did not start. ' + log); await new Promise(r => setTimeout(r, 200)); } }
     await call('/api/auth/login', AUTH);
     await call('/api/init-schema', {});
-    for (const batchId of ['hardone', 'hardtwo']) await call('/api/import-fhir', { batchId, bundle: BUNDLE });
+    for (const batchId of ['hardone', 'hardone_2']) await call('/api/import-fhir', { batchId, bundle: BUNDLE });
+    await call('/api/import-fhir', { batchId: 'hardtime', bundle: TIMEBUNDLE });
     await checks();
     console.log('test-templates-hard.js: all checks passed');
   } catch (e) { console.error(log.slice(-1500)); throw e; } finally { server.kill(); }

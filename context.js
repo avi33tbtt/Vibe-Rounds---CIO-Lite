@@ -285,7 +285,8 @@ module.exports.selftest = () => {
         { template_id: 'tests-per-patient', parameters: { measure: { system: 'LOINC', code: '4548-4', display: 'HbA1c' }, period: { kind: 'relative', value: 1, unit: 'year' } }, why: 'Yearly HbA1c.', timing: 'every year', temporal: { kind: 'within', value: 12, unit: 'months' } },
         { template_id: 'test-trend', parameters: { measure: { system: 'LOINC', code: '4548-4' }, unit: '%', interval: 'quarter', gender: ['female'] }, why: 'Control over time.' }] },
       { name: '6-hourly temperature', purpose: 'Fever monitoring.', steps: [
-        { template_id: 'test-value-distribution', parameters: { measure: { system: 'LOINC', code: '8310-5' }, unit: 'Cel' }, timing: 'every 6 hours', temporal: { kind: 'recurring', every: { value: 6, unit: 'hour' } } }] },
+        { template_id: 'test-value-distribution', parameters: { measure: { system: 'LOINC', code: '8310-5' }, unit: 'Cel' }, timing: 'every 6 hours', temporal: { kind: 'recurring', every: { value: 6, unit: 'hour' } } },
+        { template_id: 'reading-interval', parameters: { measure: { system: 'LOINC', code: '8310-5', display: 'Body temperature' } }, why: 'Were readings 6-hourly?', timing: 'every 6 hours', temporal: { kind: 'recurring', every: { value: 6, unit: 'hour' } } }] },
       { name: 'Invented code', steps: [{ template_id: 'test-trend', parameters: { measure: { system: 'LOINC', code: '8310-9' }, unit: 'Cel' } }] },
       { name: 'Unknown template', steps: [{ template_id: 'drop-all-tables', parameters: {} }] },
       { name: 'Own diagnosis template', steps: [{ template_id: 'patients-with-diagnosis', parameters: { diagnosis: { system: 'SNOMED', code: '44054006' } } }] },
@@ -307,7 +308,9 @@ module.exports.selftest = () => {
   assert.deepStrictEqual([scr.steps.length, scr.steps[0].temporal_applied, scr.steps[0].parameters.period, scr.steps[1].needs_unit], [2, true, { kind: 'relative', value: 12, unit: 'month' }, undefined]);
   assert.ok(!('gender' in scr.steps[1].parameters), 'filters are not the model\'s to set');
   assert.ok(/patients with Hemoglobin A1c|HbA1c/.test(scr.steps[0].english + scr.steps[1].english) && /with Diabetes mellitus type 2/.test(scr.steps[0].english), scr.steps[0].english);
-  assert.deepStrictEqual([temp.steps[0].temporal_applied, temp.steps[0].timing], [false, 'every 6 hours'], 'no template has an interval setting yet: the timing is shown, not claimed');
+  assert.deepStrictEqual([temp.steps[0].temporal_applied, temp.steps[0].timing], [false, 'every 6 hours'], 'a distribution has no interval setting: the timing is shown, not claimed');
+  assert.deepStrictEqual([temp.steps[1].temporal_applied, temp.steps[1].parameters.interval_hours], [true, 6], 'reading-interval takes the recurring rule as its target interval');
+  assert.ok(/every 6 hours/.test(temp.steps[1].english) && /with Fever|with Diabetes/.test(temp.steps[1].english), temp.steps[1].english);
   for (const n of ['Invented code', 'Unknown template', 'Own diagnosis template', 'Bad setting', 'No steps']) assert.ok(why(n), n);
   assert.ok(out.dropped.some(d => d.name === 'unnamed'));
   // a test with no unit stands in until the data gives one
