@@ -100,7 +100,7 @@ Copy the source's "Create a cohort" and "Existing cohorts" sections. A cohort is
 - One cohort is active for the whole server (all users), always, while any cohort exists; deactivating or deleting it activates the full cohort of its population. Its population wins over the picker. Creating a cohort activates it. Only administrators change cohorts.
 
 ## Analytics tab order (added 2026-12-17)
-Sections on the Analytics tab, top to bottom: **AI settings, Generate synthetic data, Population / batch, Create a cohort, Existing cohorts, Patient data explorer, Code enrichment (V3 / V5), Saved chats, Saved queries, Analytics templates, Ask in plain English, Output.** Only the order changes; nothing inside a section changes. The two cohort sections take their place when they are built (task UI01 does the existing sections now; the cohort tasks insert theirs at the right spot).
+Sections on the Analytics tab, top to bottom: **AI settings, Generate synthetic data, Connect to a FHIR server, Population / batch, Create a cohort, Existing cohorts, Patient data explorer, Code enrichment (V3 / V5), Saved chats, Saved queries, Analytics templates, Ask in plain English, Research orchestrator, Output.** Only the order changes; nothing inside a section changes. The two cohort sections take their place when they are built (task UI01 does the existing sections now; the cohort tasks insert theirs at the right spot).
 
 ## Settings (`.env`)
 `PORT`, `DATABASE_URL` or `DB_USER` / `DB_HOST` / `DB_NAME` / `DB_PASSWORD` / `DB_PORT`, `DB_SSL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (12+ characters), `IMPORT_PASSWORD`, `SESSION_HOURS`, `HOST`, `COHORT_ALLOWED_HOSTS`, `IMPORT_MAX_BYTES`.

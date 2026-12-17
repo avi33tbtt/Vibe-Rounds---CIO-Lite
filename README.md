@@ -54,6 +54,12 @@ On the **Analytics** tab, open **Analytics templates** to ask a ready-made quest
 
 Developers: each `tpl-*.js` and routes module has `node <file> --selftest`; `test-templates-hard.js` runs every template on hand-made hard data (set `TEST_DATABASE_URL` to an empty PostgreSQL database).
 
+## Connect to a FHIR server
+
+On the **Analytics** tab, open **Connect to a FHIR server**, pick a preset (the public HAPI and SMART sandboxes need no login), press **Test connection**, then **Fetch and import as batch** (up to 2,000 patients). Logins: access token, username / password, OAuth2 client secret, SMART Backend Services private key, or custom headers. Secrets are kept in memory only, for as long as the fetch runs.
+
+Only administrators can use it, both buttons ask for the import password, and fetching needs the confirmation on the **Import data** tab. The server only contacts `https` addresses that are not on a private network. Settings (all optional): `EHR_BASE_URL`, `EHR_ALLOWED_HOSTS` (restrict to these hosts), `EHR_ALLOW_HTTP=1` (trusted network only), `EHR_BULK_TIMEOUT_MIN`. Jobs live in memory: a restart stops a running fetch (what was imported stays in the batch).
+
 ## Research orchestrator (AI)
 
 On the **Analytics** tab, open **Research orchestrator**, enter how many steps to run (1-10) and press **Start research**. It uses the AI provider under **AI settings** and explores the active cohort. At each step the model picks one analysis (an analytics template where one fits, otherwise its own query), the server runs it on the read-only connection, and the model writes insights about the cohort and about groups of patients. Each step is added to **Output** as a run, with its insights under **Research insights**. When the steps are done, give another number and press **Run more steps**; type your own input at any time (it is used from the next step on). In **Auto run** a failed or unreadable step is tried again by itself (after 10, 30 and 60 seconds). Choose **Step by step** to run one step per **Next step** click. **Stop after this step** ends a run early; **New research** starts again.

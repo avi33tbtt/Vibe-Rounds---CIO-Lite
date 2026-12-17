@@ -173,6 +173,50 @@
       </div>
       <div id="synStatus" class="status-output" role="status"></div>
     </details>
+    <details class="card" id="ehrPanel">
+      <summary>Connect to a FHIR server</summary>
+      <p class="an-muted">Reads patients and their conditions, observations, medications, encounters, procedures, allergies and immunizations from a FHIR R4 server and saves them as a batch, like an imported file. Logins and keys are used only for this request and are never saved. <strong>A production server returns real patient data: fetch it only when you are authorized, it is de-identified and ethically approved, and this deployment is secured.</strong> For demos use the sandboxes.</p>
+      <div class="form-grid">
+        <label>Server preset<select id="ehrPreset"></select></label>
+        <label>Server URL (FHIR base)<input type="text" id="ehrUrl" placeholder="https://.../R4" spellcheck="false"></label>
+        <label>Login<select id="ehrAuth"><option value="none">None (open server)</option><option value="bearer">Access token</option><option value="basic">Username / password</option><option value="client_secret">OAuth2 client credentials (secret)</option><option value="private_key_jwt">SMART Backend Services (private key)</option><option value="headers">Custom headers / API key</option></select></label>
+      </div>
+      <p id="ehrNote" class="an-muted"></p>
+      <div class="form-grid">
+        <label class="ehr-auth" data-for="bearer">Access token<input type="password" id="ehrToken" autocomplete="new-password"></label>
+        <label class="ehr-auth" data-for="basic">Username<input type="text" id="ehrUser" autocomplete="off"></label>
+        <label class="ehr-auth" data-for="basic">Password<input type="password" id="ehrPass" autocomplete="new-password"></label>
+        <label class="ehr-auth" data-for="client_secret private_key_jwt">Client id<input type="text" id="ehrCid" autocomplete="off"></label>
+        <label class="ehr-auth" data-for="client_secret">Client secret<input type="password" id="ehrSecret" autocomplete="new-password"></label>
+        <label class="ehr-auth" data-for="client_secret">Send credentials<select id="ehrClientAuth"><option value="basic">In Authorization header</option><option value="post">In request body</option></select></label>
+        <label class="ehr-auth" data-for="client_secret private_key_jwt">Token URL (empty = ask the server)<input type="text" id="ehrTokenUrl" spellcheck="false"></label>
+        <label class="ehr-auth" data-for="client_secret private_key_jwt">Scope (optional)<input type="text" id="ehrScope" placeholder="system/*.read"></label>
+        <label class="ehr-auth" data-for="private_key_jwt">Signing algorithm<select id="ehrAlg"><option>RS384</option><option>RS256</option><option>RS512</option><option>ES384</option><option>ES256</option><option>ES512</option></select></label>
+        <label class="ehr-auth" data-for="private_key_jwt">Key id (kid)<input type="text" id="ehrKid" autocomplete="off"></label>
+      </div>
+      <label class="stack ehr-auth" data-for="private_key_jwt">Private key (PEM)<textarea id="ehrKey" rows="4" spellcheck="false" placeholder="-----BEGIN PRIVATE KEY-----"></textarea><input type="file" id="ehrKeyFile" accept=".pem,.key,.txt"></label>
+      <label class="stack ehr-auth" data-for="headers basic bearer client_secret private_key_jwt">Extra headers, one "Name: value" per line<textarea id="ehrHdrs" rows="2" spellcheck="false"></textarea></label>
+      <div class="form-grid">
+        <label>Which patients<select id="ehrSrc"><option value="list">First N patients (search)</option><option value="ids">Specific patient ids</option><option value="group">Members of a Group</option><option value="bulk">Bulk export ($export)</option></select></label>
+        <label>Number of patients<input type="number" id="ehrMax" value="25" min="1" max="2000"></label>
+        <label>Batch name<input type="text" id="ehrBatch" value="fhir_fetch_1" maxlength="30"></label>
+        <label class="ehr-src" data-for="list">Extra patient search (optional)<input type="text" id="ehrPq" placeholder="family=Smith" spellcheck="false"></label>
+        <label class="ehr-src" data-for="group bulk">Group id (Bulk: empty = all patients)<input type="text" id="ehrGroup"></label>
+      </div>
+      <label class="stack ehr-src" data-for="ids">Patient ids (comma, space or new line)<textarea id="ehrIds" rows="2" spellcheck="false"></textarea></label>
+      <div id="ehrRes" class="btn-row"></div>
+      <details><summary class="an-muted">Advanced search settings</summary>
+        <label class="stack">Search style<select id="ehrQP"><option value="default">Standard</option><option value="strict">Strict (servers that need an Observation category: Epic, Oracle Health)</option></select></label>
+        <label class="stack">Search overrides (JSON, optional)<textarea id="ehrQ" rows="3" spellcheck="false" placeholder='{"Observation": [{"category": "laboratory"}]}'></textarea></label>
+      </details>
+      <div class="btn-row">
+        <button type="button" id="ehrTest">Test connection</button>
+        <button type="button" id="ehrFetch" class="btn-primary">Fetch and import as batch</button>
+        <button type="button" id="ehrCancel" disabled>Cancel</button>
+      </div>
+      <p class="an-muted">Both buttons ask for the import password. Fetching also needs the confirmation box on the Import data tab to be ticked.</p>
+      <div id="ehrStatus" class="status-output" role="status"></div>
+    </details>
     <details class="card" id="popPanel" open>
       <summary>Population / batch <span id="popSummary" class="an-muted"></span></summary>
       <p class="an-muted">Choose whose data <strong>Ask in plain English</strong> runs on: every batch, one batch, or a batch group (name, name_1, name_2 …).</p>
@@ -426,6 +470,7 @@
 <script src="/explorer.js"></script>
 <script src="/import-send.js"></script>
 <script src="/analytics.js"></script>
+<script src="/fhir.js"></script>
 <script src="/ai-settings.js"></script>
 <script src="/saved.js"></script>
 <script src="/chats.js"></script>

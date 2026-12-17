@@ -87,4 +87,3 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ## Later
 Deferred: "do next" skips these until asked.
-- [ ] A03 (S) Connect to a FHIR server: UI
