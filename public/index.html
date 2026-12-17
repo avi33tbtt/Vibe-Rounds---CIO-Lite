@@ -332,6 +332,20 @@
       <div id="cqStatus" class="status-output" role="status"></div>
       <p class="an-muted">Each run is added to the Output section below.</p>
     </details>
+    <details class="card" id="rsPanel">
+      <summary>Research orchestrator</summary>
+      <p class="an-muted">The AI model explores the active cohort step by step: it picks an analysis (a template, or its own query), runs it, and writes insights about the cohort and groups of patients into Output. It gets aggregated tables and concept names, never patient ids or records.</p>
+      <div class="btn-row">
+        <label>How many steps next? (1–10) <input type="number" id="rsSteps" value="3" min="1" max="10"></label>
+        <button type="button" id="rsStart" class="btn-primary">Start research</button>
+        <button type="button" id="rsStop" disabled>Stop after this step</button>
+        <button type="button" id="rsNew" title="Forget the steps and your input, and start again">New research</button>
+      </div>
+      <label class="stack">Your input (optional; used from the next step on, also while it is running)<textarea id="rsInput" rows="2" maxlength="500" placeholder="For example: look more at patients with diabetes"></textarea></label>
+      <div class="btn-row"><button type="button" id="rsAdd">Add input</button></div>
+      <ul id="rsInputs"></ul>
+      <div id="rsStatus" class="status-output" role="status"></div>
+    </details>
     <details class="card" id="outputSection" open>
       <summary>Output <span id="outCount" class="an-muted"></span></summary>
       <p class="an-muted">Every plain-English and template run appears here with its population, method, date and time. Newest on top.</p>
@@ -351,6 +365,16 @@
       <div id="outStatus" class="status-output" role="status"></div>
       <div id="outInsOut" class="card" hidden></div>
       <div id="outNextOut"></div>
+      <div id="rsOut" class="card" hidden>
+        <h3>Research insights</h3>
+        <p class="an-muted" id="rsMeta"></p>
+        <div id="rsList"></div>
+        <div class="btn-row">
+          <button type="button" id="rsReport" class="btn-primary">Download insights (HTML)</button>
+          <label class="check"><input type="checkbox" id="rsIds"> Include case IDs in the report</label>
+        </div>
+        <div id="rsAfter" class="status-output" role="status"></div>
+      </div>
       <div id="sessPanel" class="card" hidden></div>
       <div id="outEmpty" class="an-muted">No output yet. Run a query above.</div>
       <div id="outRuns"></div>
@@ -405,6 +429,8 @@
 <script src="/sessions.js"></script>
 <script src="/insights.js"></script>
 <script src="/nextsteps.js"></script>
+<script src="/research-report.js"></script>
+<script src="/research.js"></script>
 <script src="/compare.js"></script>
 <script src="/custom.js"></script>
 <script src="/templates.js"></script>
