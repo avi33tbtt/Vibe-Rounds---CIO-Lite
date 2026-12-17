@@ -21,6 +21,7 @@ const myTemplateRoutes = require('./routes-my-templates');
 const sessionRoutes = require('./routes-sessions');
 const insightsRoutes = require('./routes-insights');
 const nextStepsRoutes = require('./routes-next-steps');
+const researchRoutes = require('./routes-research');
 const enrichmentRoutes = require('./routes-enrichment');
 const rangeRoutes = require('./routes-ranges');
 const importRoutes = require('./routes-import');
@@ -59,6 +60,7 @@ myTemplateRoutes.register(app, pool);
 sessionRoutes.register(app, pool);
 insightsRoutes.register(app);
 nextStepsRoutes.register(app, () => readPool, pool);
+researchRoutes.register(app, () => readPool, pool);
 
 app.use(express.static(path.join(__dirname, 'public')));
 
