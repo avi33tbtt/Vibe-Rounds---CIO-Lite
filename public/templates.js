@@ -1,14 +1,20 @@
 'use strict';
 // Analytics templates on the Analytics tab: pick a ready-made question, set its values, see the English question and the SQL
-// change together, run it. Controls are built from the template's parameter schema (routes-templates.js). The page sends a
-// specification, never SQL. The result goes to the Output section. Data text is only ever set with textContent.
+// change together, run it. Controls are built from the template's parameter schema (routes-templates.js), one kind of control
+// per parameter type: value (lists from the data), concept (searchable picker), integer / number, boolean, choice (group by,
+// statistics), period (last N days / months / years, or from-to dates). Lists come from GET /api/templates/options and are
+// loaded again, with the choices kept, when the population or the active cohort changes. The page sends a specification,
+// never SQL. The result goes to the Output section. Data text is only ever set with textContent.
 (function () {
   const $ = id => document.getElementById(id);
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
   const say = (kind, text) => { $('tpStatus').className = 'status-output ' + kind; $('tpStatus').textContent = text; };
-  // until the option lists come from the data (T03c)
-  const CHOICES = { gender: ['female', 'male', 'other', 'unknown'] };
-  let template = null, picked = 0, latest = 0, timer = null, running = false, ready = false;
+  // which option list fills a "value" parameter (a rule can name its own with `source`)
+  const SOURCES = { gender: 'gender-values', encounter_type: 'encounter-types', unit: 'observation-units', severity: 'allergy-severities', payer_type: 'payer-types' };
+  const FALLBACK = { gender: ['female', 'male', 'other', 'unknown'] };   // used only when the list cannot be loaded
+  const CONCEPT_LIMIT = 20;
+  let template = null, picked = 0, latest = 0, refreshed = 0, timer = null, running = false, ready = false;
+  let lists = {}, range = null, getters = {}, dropped = '';
 
   async function api(url, body) {
     const r = await fetch(url, { cache: 'no-store', ...(body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) });
@@ -17,40 +23,185 @@
     if (!r.ok || !d || !d.success) throw new Error((d && d.error) || 'HTTP ' + r.status);
     return d;
   }
-
+  const optionsUrl = (type, extra) => '/api/templates/options?type=' + encodeURIComponent(type) + '&batchId=' + encodeURIComponent($('cqBatch').value || '') + (extra || '');
   const setReady = ok => { ready = ok; $('tpRun').disabled = !ok || running; };
+  const sourceOf = (key, rule) => rule.source || SOURCES[key] || null;
+  const labelOf = (key, rule) => rule.label || key;
 
-  function control(key, rule) {
-    if (rule.type === 'value' && CHOICES[key]) {
+  // ---- option lists for the chosen population ----
+  async function loadLists() {
+    lists = {}; range = null;
+    if (!template) return;
+    const jobs = [];
+    Object.entries(template.params).forEach(([key, rule]) => {
+      const type = rule.type === 'value' ? sourceOf(key, rule) : null;
+      if (type && !jobs.some(j => j.type === type)) jobs.push({ type, run: api(optionsUrl(type)).then(d => { lists[type] = d.items; }) });
+      if (rule.type === 'period' && !jobs.some(j => j.type === 'range')) jobs.push({ type: 'range', run: api(optionsUrl('available-date-range')).then(d => { range = d; }) });
+    });
+    const out = await Promise.allSettled(jobs.map(j => j.run));
+    const failed = out.find(o => o.status === 'rejected');
+    if (failed) dropped = 'Some lists could not be loaded: ' + failed.reason.message;
+  }
+
+  // ---- controls: each registers a getter that returns the parameter's current value (undefined = not set) ----
+  function valueControl(key, rule, initial) {
+    const type = sourceOf(key, rule), loaded = type ? lists[type] : null;
+    const items = loaded ? loaded.map(i => ({ value: i.value, patients: i.patients })) : (FALLBACK[key] || []).map(v => ({ value: v }));
+    const set = el('fieldset', undefined, 'btn-row tp-values');
+    set.append(el('legend', labelOf(key, rule)));
+    if (!items.length) set.append(el('span', type ? 'No values in this population.' : 'This kind of value cannot be set here yet.', 'an-muted'));
+    const have = new Set(items.map(i => i.value)), want = new Set(initial || []);
+    const missing = [...want].filter(v => !have.has(v));
+    if (missing.length) dropped = 'Not in this population, removed: ' + missing.join(', ') + '.';
+    const boxes = items.map(i => {
+      const l = el('label', undefined, 'check'), c = el('input');
+      c.type = 'checkbox'; c.value = i.value; c.checked = want.has(i.value);
+      l.append(c, ' ' + i.value + (i.patients !== undefined ? ' (' + i.patients + ')' : ''));
+      set.append(l);
+      return c;
+    });
+    if (items.length) set.append(el('span', 'none ticked = all', 'an-muted'));
+    getters[key] = () => { const v = boxes.filter(c => c.checked).map(c => c.value); return v.length ? v : undefined; };
+    return set;
+  }
+
+  function numberControl(key, rule, initial) {
+    const l = el('label', labelOf(key, rule)), i = el('input');
+    i.type = 'number'; i.dataset.label = labelOf(key, rule); i.step = rule.type === 'integer' ? '1' : 'any';
+    if (rule.min !== undefined) i.min = rule.min;
+    if (rule.max !== undefined) i.max = rule.max;
+    if (initial !== undefined) i.value = initial;
+    l.append(i);
+    getters[key] = () => i.value === '' ? undefined : Number(i.value);
+    return l;
+  }
+
+  function booleanControl(key, rule, initial) {
+    const l = el('label', undefined, 'check'), c = el('input');
+    c.type = 'checkbox'; c.checked = initial !== undefined ? initial === true : rule.default === true;
+    l.append(c, ' ' + labelOf(key, rule));
+    getters[key] = () => c.checked || rule.default === true ? c.checked : undefined;
+    return l;
+  }
+
+  function choiceControl(key, rule, initial) {
+    const name = o => (rule.labels && rule.labels[o]) || o;
+    if (rule.multi) {
       const set = el('fieldset', undefined, 'btn-row');
-      set.append(el('legend', rule.label || key));
-      CHOICES[key].forEach(v => {
-        const l = el('label', undefined, 'check'), i = el('input');
-        i.type = 'checkbox'; i.value = v; i.dataset.key = key;
-        l.append(i, ' ' + v);
-        set.append(l);
+      set.append(el('legend', labelOf(key, rule)));
+      const want = new Set(initial || rule.default || []);
+      const boxes = rule.options.map(o => {
+        const l = el('label', undefined, 'check'), c = el('input');
+        c.type = 'checkbox'; c.value = o; c.checked = want.has(o);
+        l.append(c, ' ' + name(o)); set.append(l);
+        return c;
       });
-      set.append(el('span', 'none ticked = all', 'an-muted'));
+      // the order ticked is the order of the list, as the options are declared
+      getters[key] = () => { const v = boxes.filter(c => c.checked).map(c => c.value); return v.length ? v : undefined; };
       return set;
     }
-    if (rule.type === 'integer' || rule.type === 'number') {
-      const l = el('label', rule.label || key), i = el('input');
-      i.type = 'number'; i.dataset.key = key; i.step = rule.type === 'integer' ? '1' : 'any';
-      if (rule.min !== undefined) i.min = rule.min;
-      if (rule.max !== undefined) i.max = rule.max;
-      l.append(i);
-      return l;
+    const l = el('label', labelOf(key, rule)), s = el('select');
+    s.append(new Option('', ''));
+    rule.options.forEach(o => s.append(new Option(name(o), o)));
+    s.value = initial !== undefined ? initial : (rule.default !== undefined ? rule.default : '');
+    l.append(s);
+    getters[key] = () => s.value || undefined;
+    return l;
+  }
+
+  function periodControl(key, rule, initial) {
+    const box = el('div', undefined, 'tp-period'), kind = el('select'), n = el('input'), unit = el('select'), from = el('input'), to = el('input');
+    box.append(el('strong', labelOf(key, rule)));
+    [['', 'Any time'], ['relative', 'Last …'], ['absolute', 'Between dates']].forEach(([v, t]) => kind.append(new Option(t, v)));
+    n.type = 'number'; n.min = 1; n.max = 1200; n.step = 1; n.dataset.label = labelOf(key, rule); n.placeholder = 'N';
+    [['month', 'months'], ['day', 'days'], ['year', 'years']].forEach(([v, t]) => unit.append(new Option(t, v)));
+    from.type = 'date'; to.type = 'date';
+    const rel = el('span', undefined, 'btn-row'), abs = el('span', undefined, 'btn-row');
+    rel.append(n, unit); abs.append(from, to);
+    const show = () => { rel.hidden = kind.value !== 'relative'; abs.hidden = kind.value !== 'absolute'; };
+    if (initial && initial.kind === 'relative') { kind.value = 'relative'; n.value = initial.value; unit.value = initial.unit; }
+    else if (initial && initial.kind === 'absolute') { kind.value = 'absolute'; from.value = initial.from || ''; to.value = initial.to || ''; }
+    show();
+    kind.addEventListener('change', show);
+    box.append(kind, rel, abs);
+    if (range && range.from) box.append(el('p', 'Clinical dates run from ' + range.from + ' to ' + range.to + '. "Last …" counts back from ' + range.asOf + ', the latest date in the data.', 'an-muted'));
+    getters[key] = () => kind.value === 'relative' ? { kind: 'relative', value: n.value === '' ? null : Number(n.value), unit: unit.value }
+      : kind.value === 'absolute' ? { kind: 'absolute', from: from.value, to: to.value } : undefined;
+    return box;
+  }
+
+  // a search box over the concepts the population has; the choice is the system + code (the name is for people)
+  function conceptControl(key, rule, initial) {
+    const box = el('div', undefined, 'tp-picker'), chosen = new Map();
+    const id = c => JSON.stringify([c.system, c.code]);
+    (rule.multi ? initial || [] : initial ? [initial] : []).forEach(c => chosen.set(id(c), c));
+    const max = rule.multi ? (rule.max || 20) : 1;
+    const chips = el('div', undefined, 'tp-chips'), results = el('div', undefined, 'tp-results'), hint = el('p', undefined, 'an-muted'), input = el('input');
+    box.append(el('strong', labelOf(key, rule)), chips, input, hint, results);
+    input.type = 'search'; input.dataset.search = '1'; input.placeholder = 'Search by name or code…';
+    input.setAttribute('aria-label', 'Search ' + labelOf(key, rule));
+    const type = rule.domain + '-concepts';
+    let seq = 0, wait = null;
+
+    const drawChips = () => {
+      chips.replaceChildren(...[...chosen.values()].map(c => {
+        const b = el('button', (c.display || c.code) + ' ✕', 'tp-chip');
+        b.type = 'button'; b.title = (c.system || 'no code system') + ' ' + c.code; b.setAttribute('aria-label', 'Remove ' + (c.display || c.code));
+        b.addEventListener('click', () => { chosen.delete(id(c)); drawChips(); later(); });
+        return b;
+      }));
+    };
+    const add = c => {
+      if (chosen.has(id(c))) return;
+      if (chosen.size >= max) { if (max > 1) { hint.textContent = 'At most ' + max + ' can be chosen.'; return; } chosen.clear(); }
+      chosen.set(id(c), { domain: rule.domain, system: c.system, code: c.code, display: c.display });
+      drawChips(); later();
+    };
+    async function search() {
+      const mine = ++seq;
+      hint.textContent = 'Searching…';
+      try {
+        const d = await api(optionsUrl(type, '&limit=' + CONCEPT_LIMIT + '&q=' + encodeURIComponent(input.value.trim())));
+        if (mine !== seq) return;
+        hint.textContent = d.items.length ? (d.truncated ? 'Most common first; type to narrow the list.' : '') : 'No match in this population.';
+        results.replaceChildren(...d.items.map(c => {
+          const b = el('button', undefined, 'tp-result');
+          b.type = 'button';
+          b.append(el('span', c.display || '(no name)'), el('span', ' ' + c.code + (c.system ? ' · ' + c.system.split('/').pop() : '') + ' · ' + c.patients + ' patients', 'an-muted'));
+          b.addEventListener('click', () => add(c));
+          return b;
+        }));
+      } catch (e) { if (mine === seq) { results.replaceChildren(); hint.textContent = 'Could not search: ' + e.message; } }
     }
-    return el('p', (rule.label || key) + ': this kind of value cannot be set here yet.', 'an-muted');
+    if (!/^(diagnosis|observation|medication|procedure|immunization)$/.test(String(rule.domain))) {
+      input.disabled = true; hint.textContent = 'A list of ' + rule.domain + ' concepts is not available yet.';
+    } else {
+      input.addEventListener('input', () => { clearTimeout(wait); wait = setTimeout(search, 250); });
+      input.addEventListener('focus', () => { if (!results.children.length) search(); });
+    }
+    drawChips();
+    getters[key] = () => rule.multi ? (chosen.size ? [...chosen.values()] : undefined) : (chosen.size ? [...chosen.values()][0] : undefined);
+    return box;
+  }
+
+  function control(key, rule, initial) {
+    if (rule.type === 'value') return valueControl(key, rule, initial);
+    if (rule.type === 'integer' || rule.type === 'number') return numberControl(key, rule, initial);
+    if (rule.type === 'boolean') return booleanControl(key, rule, initial);
+    if (rule.type === 'choice') return choiceControl(key, rule, initial);
+    if (rule.type === 'period') return periodControl(key, rule, initial);
+    if (rule.type === 'concept') return conceptControl(key, rule, initial);
+    return el('p', labelOf(key, rule) + ': this kind of value cannot be set here yet.', 'an-muted');
+  }
+
+  function build(keep) {
+    getters = {};
+    $('tpControls').replaceChildren(...Object.entries(template.params).map(([k, rule]) => control(k, rule, keep[k])));
   }
 
   function parameters() {
     const out = {};
-    Object.entries(template.params).forEach(([key, rule]) => {
-      const inputs = [...$('tpControls').querySelectorAll('[data-key="' + key + '"]')];
-      if (rule.type === 'value') { const v = inputs.filter(i => i.checked).map(i => i.value); if (v.length) out[key] = v; }
-      else if (inputs[0] && inputs[0].value !== '') out[key] = Number(inputs[0].value);
-    });
+    Object.keys(template.params).forEach(key => { const v = getters[key] && getters[key](); if (v !== undefined) out[key] = v; });
     return out;
   }
 
@@ -65,7 +216,8 @@
     const mine = ++latest;
     setReady(false);
     // a number box holding text reads as empty: it must not be dropped silently
-    if ([...$('tpControls').querySelectorAll('input[type=number]')].some(i => i.validity.badInput)) { clearPreview(); return say('error', 'Age must be a number.'); }
+    const badNumber = [...$('tpControls').querySelectorAll('input[type=number]')].find(i => i.validity.badInput);
+    if (badNumber) { clearPreview(); return say('error', (badNumber.dataset.label || 'The value') + ' must be a number.'); }
     try {
       const d = await api('/api/templates/preview', { spec: spec() });
       if (mine !== latest) return;
@@ -74,24 +226,40 @@
       $('tpSql').textContent = d.sql;
       $('tpValues').textContent = d.values.length ? 'Values: ' + d.values.map((v, i) => '$' + (i + 1) + ' = ' + JSON.stringify(v)).join(' · ') : 'No values to fill in.';
       $('tpPreview').hidden = false;
-      say(d.warnings.length ? 'info' : '', d.warnings.join(' '));
+      const notes = [dropped, ...d.warnings].filter(Boolean).join(' ');
+      say(notes ? 'info' : '', notes);
       setReady(true);
     } catch (e) { if (mine === latest) { clearPreview(); say('error', e.message); } }
   }
-  const later = () => { latest++; setReady(false); clearTimeout(timer); timer = setTimeout(preview, 300); };
+  const later = () => { latest++; dropped = ''; setReady(false); clearTimeout(timer); timer = setTimeout(preview, 300); };
 
   async function pick(id) {
     const mine = ++picked;
-    latest++; template = null; setReady(false); clearPreview(); $('tpControls').replaceChildren(); $('tpAbout').textContent = ''; say('', '');
+    refreshed++; latest++; template = null; dropped = ''; setReady(false); clearPreview(); $('tpControls').replaceChildren(); $('tpAbout').textContent = ''; say('', '');
     if (!id) return;
     try {
       const d = await api('/api/templates/' + encodeURIComponent(id));
       if (mine !== picked) return;
       template = d.template;
       $('tpAbout').textContent = template.description + ' Counted in ' + template.unit + '.';
-      $('tpControls').replaceChildren(...Object.entries(template.params).map(([k, rule]) => control(k, rule)));
+      await loadLists();
+      if (mine !== picked) return;
+      build({});
       preview();
     } catch (e) { if (mine === picked) say('error', e.message); }
+  }
+
+  // the population, or the active cohort, changed: the lists are of that population, so load them again and keep the choices
+  async function refresh() {
+    if (!template) return;
+    const mine = ++refreshed, mineTemplate = template;
+    latest++; setReady(false);
+    const keep = parameters();
+    dropped = '';
+    await loadLists();
+    if (mine !== refreshed || template !== mineTemplate) return;
+    build(keep);
+    preview();
   }
 
   async function run() {
@@ -121,11 +289,12 @@
   }
 
   $('tpPick').addEventListener('change', e => pick(e.target.value));
-  $('tpControls').addEventListener('input', later);
+  // typing in a concept search box is not a change to the question
+  $('tpControls').addEventListener('input', e => { if (!(e.target.dataset && e.target.dataset.search)) later(); });
+  $('tpControls').addEventListener('change', e => { if (e.target.tagName === 'SELECT') later(); });
   $('tpRun').addEventListener('click', run);
-  // the population, or the active cohort, changed: the question names it
-  document.addEventListener('population-changed', preview);
-  $('cqBatch').addEventListener('change', preview);
+  document.addEventListener('population-changed', refresh);
+  $('cqBatch').addEventListener('change', refresh);
   setReady(false);
   load();
 })();
