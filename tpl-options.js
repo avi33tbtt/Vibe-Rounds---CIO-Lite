@@ -120,14 +120,19 @@ const VALUES = {
 };
 const VALUE_LIMIT = 100;
 // -> { type, items: [{ value, patients }], truncated, limit }  (most patients first; blank values are left out)
-async function values(db, key, type, { limit } = {}, cohort) {
+// code (+ system): only for observation-units, the units one test is recorded in; a missing system matches a missing system
+async function values(db, key, type, { limit, code, system } = {}, cohort) {
   const def = Object.hasOwn(VALUES, type) ? VALUES[type] : null;
   if (!def) throw bad('Unknown option type.');
+  const given = code !== undefined && code !== null && code !== '';
+  if (given && type !== 'observation-units') throw bad('A code can only be given for observation-units.');
+  if (given && (typeof code !== 'string' || code.length > 100 || (system !== undefined && system !== null && (typeof system !== 'string' || system.length > 300)))) throw bad('That code or code system is not valid.');
   const n = limit === undefined || limit === '' ? VALUE_LIMIT : Number(limit);
   if (!Number.isInteger(n) || n < 1 || n > MAX_LIMIT) throw bad(`The limit must be a whole number from 1 to ${MAX_LIMIT}.`);
   const scope = await buildScope(db, key, null, cohort);
+  const test = given ? ' AND btrim(code) = $1::text AND code_system IS NOT DISTINCT FROM $2::text' : '';
   const rows = (await db.query(`${scope.with}
-SELECT ${def.expr} AS value, count(DISTINCT patient_id)::int AS patients FROM ${def.view} WHERE ${def.expr} IS NOT NULL AND ${def.expr} <> '' GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT ${n + 1}`)).rows;
+SELECT ${def.expr} AS value, count(DISTINCT patient_id)::int AS patients FROM ${def.view} WHERE ${def.expr} IS NOT NULL AND ${def.expr} <> ''${test} GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT ${n + 1}`, given ? [code.trim(), system ? system : null] : [])).rows;
   return { type, items: rows.slice(0, n).map(r => ({ value: r.value, patients: int(r.patients) })), truncated: rows.length > n, limit: n };
 }
 
@@ -231,6 +236,11 @@ module.exports.selftest = async () => {
     await values(vdb, '', t, {}, null); assert.ok(new RegExp(`FROM ${v} WHERE`).test(seen[seen.length - 1].sql), t);
   }
   await assert.rejects(() => values(vdb, '', 'diagnosis-concepts', {}, null), e => e.status === 400);
+  await values(vdb, '', 'observation-units', { code: '4548-4', system: 'http://loinc.org' }, null);
+  const un = seen[seen.length - 1]; assert.ok(/btrim\(code\) = \$1::text AND code_system IS NOT DISTINCT FROM \$2::text/.test(un.sql)); assert.deepStrictEqual(un.v, ['4548-4', 'http://loinc.org']);
+  await values(vdb, '', 'observation-units', { code: '1' }, null); assert.deepStrictEqual(seen[seen.length - 1].v, ['1', null]);
+  await assert.rejects(() => values(vdb, '', 'gender-values', { code: '1' }, null), e => e.status === 400);
+  await assert.rejects(() => values(vdb, '', 'observation-units', { code: 'x'.repeat(101) }, null), e => e.status === 400);
   const gf = await grouping(vdb, 'group:a', null);
   const by = Object.fromEntries(gf.items.map(i => [i.id, i]));
   assert.ok(by.gender.available && by.age_band.available && !by.encounter_type.available && /encounters/i.test(by.encounter_type.reasons[0]));

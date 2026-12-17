@@ -14,7 +14,7 @@
   const FALLBACK = { gender: ['female', 'male', 'other', 'unknown'] };   // used only when the list cannot be loaded
   const CONCEPT_LIMIT = 20;
   let template = null, picked = 0, latest = 0, refreshed = 0, timer = null, running = false, ready = false;
-  let lists = {}, range = null, getters = {}, dropped = '';
+  let lists = {}, range = null, getters = {}, dropped = '', dependents = {}, afterBuild = [];
 
   async function api(url, body) {
     const r = await fetch(url, { cache: 'no-store', ...(body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) });
@@ -34,7 +34,7 @@
     if (!template) return;
     const jobs = [];
     Object.entries(template.params).forEach(([key, rule]) => {
-      const type = rule.type === 'value' ? sourceOf(key, rule) : null;
+      const type = rule.type === 'value' && !rule.for ? sourceOf(key, rule) : null;   // a list that follows another control is loaded by that control
       if (type && !jobs.some(j => j.type === type)) jobs.push({ type, run: api(optionsUrl(type)).then(d => { lists[type] = d.items; }) });
       if (rule.type === 'period' && !jobs.some(j => j.type === 'range')) jobs.push({ type: 'range', run: api(optionsUrl('available-date-range')).then(d => { range = d; }) });
     });
@@ -44,7 +44,41 @@
   }
 
   // ---- controls: each registers a getter that returns the parameter's current value (undefined = not set) ----
+  // one value (a unit): a drop-down. With rule.for = the key of a concept control, the list is the values recorded for that
+  // concept (the units of the chosen test) and is loaded again when that concept changes; one possible value is chosen for you
+  function singleValueControl(key, rule, initial) {
+    const type = sourceOf(key, rule), l = el('label', labelOf(key, rule)), sel = el('select'), note = el('span', undefined, 'an-muted');
+    l.append(sel, note);
+    let seq = 0;
+    const fill = (items, keep) => {
+      sel.replaceChildren(new Option('', ''), ...items.map(i => new Option(i.value + (i.patients !== undefined ? ' (' + i.patients + ')' : ''), i.value)));
+      sel.value = items.some(i => i.value === keep) ? keep : (items.length === 1 ? items[0].value : '');
+    };
+    if (initial !== undefined) { sel.append(new Option('', ''), new Option(initial, initial)); sel.value = initial; }
+    if (!rule.for) fill((type && lists[type]) || [], initial);
+    else {
+      const enc = encodeURIComponent;
+      const reload = async () => {
+        const mine = ++seq, c = getters[rule.for] && getters[rule.for](), before = sel.value;
+        if (!c) { fill([], ''); note.textContent = 'Choose a test first.'; if (before) later(); return; }
+        note.textContent = 'Loading…';
+        try {
+          const d = await api(optionsUrl(type, '&code=' + enc(c.code) + (c.system ? '&system=' + enc(c.system) : '')));
+          if (mine !== seq) return;
+          fill(d.items, before);
+          note.textContent = d.items.length ? '' : 'No unit is recorded for this test.';
+          if (sel.value !== before) { later(); if (before) dropped = 'Not recorded for this test, removed: ' + before + '.'; }
+        } catch (e) { if (mine === seq) note.textContent = 'Could not load the units: ' + e.message; }
+      };
+      (dependents[rule.for] = dependents[rule.for] || []).push(reload);
+      afterBuild.push(reload);
+    }
+    getters[key] = () => sel.value || undefined;
+    return l;
+  }
+
   function valueControl(key, rule, initial) {
+    if (!rule.multi) return singleValueControl(key, rule, initial);
     const type = sourceOf(key, rule), loaded = type ? lists[type] : null;
     const items = loaded ? loaded.map(i => ({ value: i.value, patients: i.patients })) : (FALLBACK[key] || []).map(v => ({ value: v }));
     const set = el('fieldset', undefined, 'btn-row tp-values');
@@ -147,7 +181,7 @@
       chips.replaceChildren(...[...chosen.values()].map(c => {
         const b = el('button', (c.display || c.code) + ' ✕', 'tp-chip');
         b.type = 'button'; b.title = (c.system || 'no code system') + ' ' + c.code; b.setAttribute('aria-label', 'Remove ' + (c.display || c.code));
-        b.addEventListener('click', () => { chosen.delete(id(c)); drawChips(); later(); });
+        b.addEventListener('click', () => { chosen.delete(id(c)); drawChips(); changed(); later(); });
         return b;
       }));
     };
@@ -155,8 +189,9 @@
       if (chosen.has(id(c))) return;
       if (chosen.size >= max) { if (max > 1) { hint.textContent = 'At most ' + max + ' can be chosen.'; return; } chosen.clear(); }
       chosen.set(id(c), { domain: rule.domain, system: c.system, code: c.code, display: c.display });
-      drawChips(); later();
+      drawChips(); changed(); later();
     };
+    const changed = () => (dependents[key] || []).forEach(f => f());
     async function search() {
       const mine = ++seq;
       hint.textContent = 'Searching…';
@@ -195,8 +230,9 @@
   }
 
   function build(keep) {
-    getters = {};
+    getters = {}; dependents = {}; afterBuild = [];
     $('tpControls').replaceChildren(...Object.entries(template.params).map(([k, rule]) => control(k, rule, keep[k])));
+    afterBuild.forEach(f => f());   // lists that follow another control, now that every control exists
   }
 
   function parameters() {
