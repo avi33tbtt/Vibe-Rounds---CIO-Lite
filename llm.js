@@ -12,6 +12,7 @@ const PROVIDERS = {
   openrouter: { label: 'OpenRouter', url: 'https://openrouter.ai/api/v1/chat/completions', kind: 'openai', hint: 'provider/model-name' },
   openai: { label: 'ChatGPT (OpenAI)', url: 'https://api.openai.com/v1/chat/completions', kind: 'openai', hint: 'gpt-4o-mini' },
   anthropic: { label: 'Claude (Anthropic)', url: 'https://api.anthropic.com/v1/messages', kind: 'anthropic', hint: 'claude-sonnet-4-5' },
+  nvidia: { label: 'NVIDIA (Nemotron)', url: 'https://integrate.api.nvidia.com/v1/chat/completions', kind: 'openai', hint: 'nvidia/llama-3.3-nemotron-super-49b-v1.5' },
   gemini: { label: 'Gemini (Google)', url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', kind: 'openai', hint: 'gemini-2.5-flash' }
 };
 const cleanProvider = v => (typeof v === 'string' && Object.prototype.hasOwnProperty.call(PROVIDERS, v.trim()) ? v.trim() : '');
@@ -136,7 +137,7 @@ async function request(cfg, messages, { fetchImpl = globalThis.fetch, timeoutMs 
     headers.Authorization = `Bearer ${cfg.apiKey}`;
     if (cleanProvider(cfg.provider) === 'openrouter' || !cleanProvider(cfg.provider)) headers['X-Title'] = 'Vibe Rounds - CIO Lite';
     const newOpenAi = cleanProvider(cfg.provider) === 'openai';   // current ChatGPT models need max_completion_tokens and accept only the default temperature
-    body = { model: cfg.model, messages, [newOpenAi ? 'max_completion_tokens' : 'max_tokens']: maxTokens, ...(temperature !== undefined && !newOpenAi ? { temperature } : {}), ...(json ? { response_format: { type: 'json_object' } } : {}) };
+    body = { model: cfg.model, messages, [newOpenAi ? 'max_completion_tokens' : 'max_tokens']: maxTokens, ...(temperature !== undefined && !newOpenAi ? { temperature } : {}), ...(json && cleanProvider(cfg.provider) !== 'nvidia' ? { response_format: { type: 'json_object' } } : {}) };   // not every NVIDIA-hosted model accepts a JSON mode: the prompts ask for JSON anyway
   }
   try {
     const r = await fetchImpl(P.url, { method: 'POST', signal: ctl.signal, headers, body: JSON.stringify(body) });
