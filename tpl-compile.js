@@ -31,9 +31,8 @@ function compile(input, definition, options = {}) {
   if (!checked.ok) return checked;
   const { spec, hash } = checked, params = spec.parameters;
 
-  // Concept conditions are not compiled yet: refuse them rather than drop them
+  // Include / exclude conditions are not compiled yet: refuse them rather than drop them
   const pop = spec.population;
-  if (pop.concept) return fail('population.concept', 'A population by diagnosis is not supported yet.');
   for (const k of ['include', 'exclude']) if (pop[k].length) return fail('population.' + k, 'This condition is not supported yet.');
 
   // a rule between parameters that one parameter alone cannot state: { path, message } or null
@@ -45,6 +44,13 @@ function compile(input, definition, options = {}) {
   const param = key => { used.add(key); return Object.hasOwn(params, key) ? params[key] : undefined; };
 
   const where = [], warnings = [];
+  // A population by diagnosis (cohort_type 'diagnosis'): patients with a recorded diagnosis of this code and system, at any
+  // time. Code and system are bound values; a missing system matches a missing system. It narrows `pop`, so every template
+  // (counts, shares, results) reads the same patients. The active cohort still applies: the views are already scoped to it.
+  if (pop.concept) {
+    where.push(`p.patient_id IN (SELECT patient_id FROM dx WHERE btrim(code) = ${bind(pop.concept.code)}::text AND code_system IS NOT DISTINCT FROM ${bind(pop.concept.system === undefined ? null : pop.concept.system)}::text)`);
+    warnings.push('The population is the patients with a recorded diagnosis of ' + (pop.concept.display || 'code ' + pop.concept.code) + ' at any time. Related codes are not included.');
+  }
   const gender = param('gender');
   if (gender !== undefined) where.push(`p.gender = ANY(${bind([].concat(gender))}::text[])`);
   const lo = param('age_min'), hi = param('age_max');
@@ -102,6 +108,16 @@ module.exports.selftest = () => {
   const no = (r, path) => assert.ok(!r.ok && r.errors[0].path === path, path + ' ' + JSON.stringify(r));
   const dm = { domain: 'diagnosis', system: 's', code: '1' };
   no(compile(spec({ age_min: '30' }), def), 'parameters.age_min');
+  const dxDef = { ...def, population: ['all', 'diagnosis'] };
+  const dxSpec = (parameters, concept) => spec(parameters, { cohort_type: 'diagnosis', concept });
+  const byDx = compile(dxSpec({ gender: ['female'] }, { domain: 'diagnosis', system: 'http://snomed.info/sct', code: "44054006'; DROP TABLE dx; --", display: 'Diabetes' }), dxDef);
+  assert.ok(byDx.ok, JSON.stringify(byDx.errors));
+  assert.deepStrictEqual([byDx.values[0], byDx.values[1], byDx.values[2]], ["44054006'; DROP TABLE dx; --", 'http://snomed.info/sct', ['female']], 'diagnosis values come first, then the filters');
+  assert.ok(/FROM dx WHERE btrim\(code\) = \$1::text AND code_system IS NOT DISTINCT FROM \$2::text\)/.test(byDx.sql) && !byDx.sql.includes('DROP') && byDx.mode === 'v2' && byDx.drilldown);
+  assert.ok(byDx.warnings.some(w => /Diabetes/.test(w)));
+  assert.strictEqual(compile(dxSpec({}, { domain: 'diagnosis', system: null, code: '1' }), dxDef).values[1], null, 'no system binds NULL');
+  no(compile(dxSpec({}, { domain: 'diagnosis', system: 's', code: '1' }), def), 'population.cohort_type');   // this template has no diagnosis population
+  no(compile(spec({}, { cohort_type: 'diagnosis' }), dxDef), 'population.concept');
   no(compile(spec({}, { include: [dm] }), def), 'population.include');
   no(compile(spec({}, { exclude: [dm] }), def), 'population.exclude');
   no(compile(spec({ top: 5 }), { ...def, params: { ...def.params, top: { type: 'integer' } } }), 'parameters.top');

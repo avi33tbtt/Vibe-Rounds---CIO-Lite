@@ -94,6 +94,20 @@ async function checks() {
   // large results: the table is cut at 1000 rows and the case ids at 500, and both say so
   const long = await run('test-trend', { measure: test(LOINC, 'long'), unit: 'u', period: { kind: 'absolute', from: '1900-01-01', to: '2026-12-31' } });
   assert.deepStrictEqual([long.rows.length, long.truncated], [1000, true]);
+  // population by diagnosis (C02): the chosen code AND system; the same code in another system is another diagnosis; one
+  // batch and all batches (the same records twice) give the same patients
+  const runDx = (id, concept, parameters = {}, batch = 'batch:hardone') => call('/api/templates/run', { drilldown: true, spec: { spec_version: '1.0', template_id: id, template_version: 1,
+    parameters, population: { cohort_type: 'diagnosis', concept }, scope: { batch_id: batch } } });
+  const pc = async (c, batch) => (await runDx('patient-count', c, {}, batch)).rows[0].patients;
+  assert.deepStrictEqual([await pc(diag(SNOMED, 'X')), await pc(diag(ICD, 'X')), await pc(diag(SNOMED, 'all')), await pc(diag(SNOMED, 'nothing'))], [1, 1, MANY, 0]);
+  assert.deepStrictEqual([await pc(diag(SNOMED, 'X'), ''), await pc(diag(SNOMED, 'all'), '')], [1, MANY]);
+  const dxGlucose = await runDx('test-mean-median', diag(SNOMED, 'X'), { measure: test(LOINC, '2339-0'), unit: 'mg/dL', group_by: 'gender' });
+  assert.strictEqual(sum(dxGlucose.rows, 'tests'), 1, 'only the glucose result of the one patient with diagnosis X');
+  const dxIcd = await runDx('test-mean-median', diag(ICD, 'X'), { measure: test(LOINC, '2339-0'), unit: 'mg/dL', group_by: 'gender' });
+  assert.strictEqual(sum(dxIcd.rows, 'tests'), 1);
+  assert.strictEqual((await runDx('patient-count', diag(SNOMED, 'X'), { gender: ['male'] })).rows[0].patients, 0, 'the filters still apply (p1 is female)');
+  assert.deepStrictEqual((await runDx('patient-count', diag(SNOMED, 'X'))).drilldown.rows[0].ids, ['p1'], 'drill-down lists the patient');
+  assert.ok((await runDx('patient-count', diag(SNOMED, 'X'))).english.startsWith('How many patients with code X are there?'));
   const count = await run('patient-count');
   assert.strictEqual(count.rows[0].patients, MANY);
   assert.strictEqual(count.drilldown.rows[0].ids.length, count.drilldown.cap);

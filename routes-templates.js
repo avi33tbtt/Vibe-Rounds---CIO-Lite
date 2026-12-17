@@ -30,7 +30,11 @@ const { verifyReadOnly } = require('./readonly');
 const options = require('./tpl-options');
 const { load: loadRanges } = require('./routes-ranges');
 
-const DEFINITIONS = [...require('./tpl-catalog-people'), ...require('./tpl-catalog-diagnoses'), ...require('./tpl-catalog-tests'), ...require('./tpl-catalog-treatments'), ...require('./tpl-catalog-care'), ...require('./tpl-catalog-claims'), ...require('./tpl-catalog-quality'), ...require('./tpl-catalog-ranges')];
+const CATALOG = [...require('./tpl-catalog-people'), ...require('./tpl-catalog-diagnoses'), ...require('./tpl-catalog-tests'), ...require('./tpl-catalog-treatments'), ...require('./tpl-catalog-care'), ...require('./tpl-catalog-claims'), ...require('./tpl-catalog-quality'), ...require('./tpl-catalog-ranges')];// Every template can be run on the patients with one diagnosis (population cohort_type 'diagnosis'), except those that
+// already take their own diagnoses: for them a diagnosis population would say the same thing twice.
+const OWN_DIAGNOSIS = new Set(['patients-with-diagnosis', 'patients-with-two-diagnoses', 'co-occurring-diagnoses', 'cohort-a-vs-b']);
+const DEFINITIONS = CATALOG.map(d => d.population || OWN_DIAGNOSIS.has(d.id) ? d : { ...d, population: ['all', 'diagnosis'] });
+
 const byId = new Map(DEFINITIONS.map(d => [d.id, d]));
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -154,6 +158,15 @@ module.exports.selftest = () => {
   assert.ok(/in 5-year age bands/.test(g5.english) && /recorded as female/.test(g5.english) && /aged 20 or over/.test(g5.english));
   assert.strictEqual(ab('age-distribution', { band_size: '7' }).errors[0].path, 'parameters.band_size');
   assert.strictEqual(ab('age-distribution', { band_size: "10'; DROP TABLE p;--" }).sql, null);
+  // population by diagnosis: allowed for every template except the four that take their own diagnoses; the diagnosis is bound
+  // (code, system) before the filters, the question says who the patients are, and the others refuse it
+  const dxPop = id => preview({ spec_version: '1.0', template_id: id, template_version: 1, population: { cohort_type: 'diagnosis', concept: { domain: 'diagnosis', system: 'http://snomed.info/sct', code: '44054006', display: 'Diabetes' } }, parameters: (byId.get(id).example || {}) });
+  for (const d of DEFINITIONS) {
+    const x = dxPop(d.id);
+    if (OWN_DIAGNOSIS.has(d.id)) { assert.strictEqual(x.errors[0].path, 'population.cohort_type', d.id); continue; }
+    assert.ok(x.errors.length === 0 && /FROM dx WHERE btrim\(code\) = \$1::text/.test(x.sql) && x.values[0] === '44054006' && x.values[1] === 'http://snomed.info/sct' && /with Diabetes/.test(x.english), d.id + ' ' + JSON.stringify(x.errors));
+  }
+  assert.ok(/How many patients with Diabetes are there\?/.test(dxPop('patient-count').english));
   // diagnoses: concepts are bound as code + system, never as text in the SQL; one diagnosis twice is refused
   const dm = (code, system) => ({ domain: 'diagnosis', system, code, display: 'Name' });
   const one = preview({ spec_version: '1.0', template_id: 'patients-with-diagnosis', template_version: 1, parameters: { diagnosis: dm("44054006'; DROP TABLE dx;--", null) } });
