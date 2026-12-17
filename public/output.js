@@ -52,6 +52,20 @@
     return block;
   }
 
+  // Columns that may name a person: a downloaded file would carry them out of the app
+  const IDENTIFIES = /patient_?id|(^|_)id$|mrn|birth_?date|(^|_)name_of_patient/i;
+
+  // What the downloaded HTML says about the chart. No query, no case IDs.
+  function contextOf(run, key, cut) {
+    const facts = ['Population: ' + run.population, run.patients.toLocaleString() + ' patients', 'Method: ' + run.mode.toUpperCase(), 'Data as of ' + run.asOf,
+      'Run ' + new Date(run.ranAt).toLocaleString(), 'File made ' + new Date().toLocaleString()];
+    if (run.enrich) facts.push(run.enrich);
+    const notes = [...(run.warnings || [])];
+    if (cut) notes.push('The chart shows the first ' + MAX_BARS + ' of ' + run.rows.length + ' rows.');
+    if (run.truncated) notes.push('The query result was cut at ' + run.rows.length + ' rows.');
+    return { title: run.title + ' (' + key + ')', question: run.template ? run.template.english : '', facts, notes };
+  }
+
   function chart(run) {
     const numeric = c => run.rows.some(r => r[c] !== null) && run.rows.every(r => r[c] === null || isNumber(r[c]));
     // Labels are the text columns (or the first column, for example a year); values are the other numeric columns
@@ -60,31 +74,36 @@
     const values = run.columns.filter(c => !labels.includes(c) && numeric(c));
     if (!values.length || !run.rows.length) return null;
 
-    const box = el('div', undefined, 'run-chart'), pick = el('select'), bars = el('div');
+    const box = el('div', undefined, 'run-chart'), pick = el('select'), plot = el('div', undefined, 'run-plot');
     values.forEach(c => pick.append(new Option(c, c)));
     const label = el('label', 'Chart value ', 'an-muted');
     label.append(pick);
-    const draw = () => {
+    const cut = run.rows.length > MAX_BARS;
+    const spec = () => {
       const key = pick.value, rows = run.rows.slice(0, MAX_BARS);
-      const max = Math.max(...rows.map(r => Math.abs(Number(r[key]) || 0))) || 1;
-      const lines = rows.map(r => {
-        const name = labels.map(c => cell(r[c])).join(' · '), value = Number(r[key]) || 0;
-        const line = el('div', undefined, 'bar-row'), track = el('div', undefined, 'bar-track');
-        const fill = el('div', undefined, value < 0 ? 'bar neg' : 'bar'), text = el('span', name, 'bar-label');
-        text.title = name;
-        fill.style.width = (100 * Math.abs(value) / max) + '%';
-        track.append(fill);
-        line.append(text, track, el('span', cell(r[key]), 'bar-value'));
-        return line;
-      });
-      if (run.rows.length > MAX_BARS) lines.push(el('p', 'Chart shows the first ' + MAX_BARS + ' rows; the table has all of them.', 'an-muted'));
-      bars.replaceChildren(...lines);
+      return { type: 'bar', horizontal: true, valueTitle: key, labels: rows.map(r => labels.map(c => cell(r[c])).join(' · ')),
+        series: [{ name: key, values: rows.map(r => Number(r[key]) || 0) }] };
     };
+    const draw = () => CioChart.draw(plot, spec());
+    const get = el('button', 'Download HTML', 'btn-small');
+    get.type = 'button';
+    get.addEventListener('click', async () => {
+      if (run.columns.some(c => IDENTIFIES.test(c)) && !confirm('This chart may identify patients. The downloaded file leaves the app’s sign-in protection. Download it?')) return;
+      get.disabled = true;
+      try { await CioChart.download(spec(), contextOf(run, pick.value, cut)); }
+      catch (e) { say('error', 'Could not download the chart: ' + e.message); }
+      get.disabled = false;
+    });
     pick.addEventListener('change', draw);
     draw();
-    box.append(label, bars);
+    const tools = el('div', undefined, 'run-tools');
+    tools.append(label, get);
+    box.append(tools, plot);
+    if (cut) box.append(el('p', 'Chart shows the first ' + MAX_BARS + ' rows; the table has all of them.', 'an-muted'));
     return box;
   }
+
+  const forget = run => { const plot = run.chartEl && run.chartEl.querySelector('.run-plot'); if (plot) CioChart.destroy(plot); };
 
   // ---- Drill-down: the case IDs behind each result row ----
   function smallButton(text, click) {
@@ -213,6 +232,7 @@
   }
 
   function remove(run) {
+    forget(run);
     runs.splice(runs.indexOf(run), 1);
     run.el.remove();
     refresh();
@@ -245,6 +265,8 @@
     return { english: x.english.slice(0, 2000), values, spec: x.spec, spec_hash: String(x.spec_hash || '').slice(0, 64) };
   }
 
+  const warningsOf = w => (Array.isArray(w) ? w.filter(x => typeof x === 'string').slice(0, 20).map(x => x.slice(0, 500)) : []);
+
   // result is the reply of /api/analytics/custom/run or /api/templates/run
   function addRun(result, meta) {
     meta = meta || {};
@@ -255,7 +277,8 @@
       drill: result.drilldown, scopeKey: meta.scopeKey,   // case IDs stay in the browser: they are not part of the output JSON
       hide: { charts: hidden.charts, tables: hidden.tables },   // a new run follows the 'all' switches
       enrich: enrichText(result.scope.enrich),
-      template: templateOf(result)
+      template: templateOf(result),
+      warnings: warningsOf([...new Set([...(result.limitations || []), ...(result.warnings || [])])])
     };
     run.el = card(run);
     apply(run);
@@ -271,7 +294,7 @@
   const str = (v, max) => String(v == null ? '' : v).slice(0, max);
 
   // The runs as saved in a file or a session: newest first, with no case IDs
-  const serialize = () => runs.map(r => ({ n: r.n, title: r.title, ran_at: r.ranAt, mode: r.mode, sql: r.sql, patients: r.patients, population: r.population, as_of: r.asOf, enrich: r.enrich || undefined, ...(r.template || {}), columns: r.columns, rows: r.rows, truncated: r.truncated }));
+  const serialize = () => runs.map(r => ({ n: r.n, title: r.title, ran_at: r.ranAt, mode: r.mode, sql: r.sql, patients: r.patients, population: r.population, as_of: r.asOf, enrich: r.enrich || undefined, ...(r.template || {}), warnings: r.warnings.length ? r.warnings : undefined, columns: r.columns, rows: r.rows, truncated: r.truncated }));
 
   function download() {
     const data = { format: FORMAT, version: 1, exported_at: new Date().toISOString(), run_count: runs.length, runs: serialize() };
@@ -285,7 +308,7 @@
     const columns = r.columns.map(c => str(c, 200));
     const rows = r.rows.filter(x => x && typeof x === 'object' && !Array.isArray(x)).slice(0, 10000);
     const patients = Number(r.patients), when = new Date(r.ran_at);
-    return { result: { ...templateOf(r), title: str(r.title || 'Run', 200), mode: ['v1', 'v2', 'v3', 'v4', 'v5'].includes(r.mode) ? r.mode : 'v2', sql: typeof r.sql === 'string' ? r.sql.slice(0, 8000) : '', columns, rows, truncated: !!r.truncated,
+    return { result: { ...templateOf(r), warnings: r.warnings, title: str(r.title || 'Run', 200), mode: ['v1', 'v2', 'v3', 'v4', 'v5'].includes(r.mode) ? r.mode : 'v2', sql: typeof r.sql === 'string' ? r.sql.slice(0, 8000) : '', columns, rows, truncated: !!r.truncated,
       scope: { patients: Number.isFinite(patients) ? patients : 0, batches: [str(r.population, 300)], asOf: str(r.as_of, 40), enrich: str(r.enrich, 300) } },
       meta: { ranAt: isNaN(when) ? new Date().toISOString() : when.toISOString(), tag: 'uploaded', append: true } };
   }
@@ -302,7 +325,7 @@
 
   // Replaces the Output section with the runs of a saved session; the caller has already asked the person
   function replaceWith(list, tag) {
-    runs.splice(0).forEach(r => r.el.remove());
+    runs.splice(0).forEach(r => { forget(r); r.el.remove(); });
     seq = 0;
     const res = load(list, tag, true);   // runs keep their numbers; new runs continue after the highest
     refresh();
@@ -329,7 +352,7 @@
   $('outTables').addEventListener('click', () => setAll('tables'));
   $('outClear').addEventListener('click', () => {
     if (runs.length && !confirm('Remove all runs from the Output section?')) return;
-    runs.splice(0).forEach(r => r.el.remove());
+    runs.splice(0).forEach(r => { forget(r); r.el.remove(); });
     refresh();
   });
 

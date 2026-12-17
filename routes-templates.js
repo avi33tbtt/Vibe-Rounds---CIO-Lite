@@ -86,7 +86,7 @@ async function run(getPool, body, cohort, ranges) {
   const out = await runQuery(getPool, { sql: r.sql, values: r.values, mode: r.mode, enrich, batchId: r.spec.scope.batch_id, title: r.title,
     drilldown: b.drilldown === true && r.drilldown, cohort });
   if (b.drilldown === true && !r.drilldown) out.drilldown = { available: false, reason: r.drilldownReason };
-  return { ...out, english: english(r.spec, def), spec: r.spec, spec_hash: r.spec_hash, values: r.values, warnings: [...r.warnings, ...smallGroups(out.rows)] };
+  return { ...out, english: english(r.spec, def), spec: r.spec, spec_hash: r.spec_hash, values: r.values, limitations: def.limitations || [], warnings: [...r.warnings, ...smallGroups(out.rows)] };
 }
 
 // The population the page has chosen; an active cohort wins. A population with no data gives every template the same reason.

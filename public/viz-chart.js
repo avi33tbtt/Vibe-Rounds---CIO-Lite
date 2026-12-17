@@ -63,7 +63,34 @@
     return withBrand({ data, layout });
   }
 
-  const api = { build, withBrand, safe, CONFIG, BRAND };
+  // ---- Download as HTML: one self-contained file with the library, the figure and what the figure means ----
+  const escapeHtml = s => safe(s).replace(/"/g, '&quot;');
+  // Inside <script> only '<' can end the block early
+  const scriptJson = v => JSON.stringify(v).replace(/</g, '\\u003c');
+
+  // context = { title, question, facts: [], notes: [] }. library = the text of /vendor/plotly.js
+  function page(spec, context, library) {
+    const figure = build(spec), list = items => (items && items.length ? '<ul>' + items.map(i => '<li>' + escapeHtml(i) + '</li>').join('') + '</ul>' : '');
+    return ['<!doctype html>', '<html lang="en"><head><meta charset="utf-8">',
+      '<meta name="viewport" content="width=device-width,initial-scale=1">',
+      // the file may not load or send anything
+      '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:">',
+      '<title>' + escapeHtml(context.title) + ' · ' + BRAND + '</title>',
+      '<style>body{font:14px/1.55 system-ui,sans-serif;color:#18232b;background:#fff;max-width:1100px;margin:0 auto;padding:24px}h1{font-size:20px;margin:0 0 4px}ul{color:#66747d;font-size:12.5px;padding-left:18px}.brand{color:#0d6b50;font-weight:600}</style>',
+      '</head><body>',
+      '<p class="brand">' + BRAND + '</p>',
+      '<h1>' + escapeHtml(context.title) + '</h1>',
+      context.question ? '<p>' + escapeHtml(context.question) + '</p>' : '',
+      list(context.facts), '<div id="chart"></div>', list(context.notes),
+      '<p><strong>Prototype only, not for clinical use.</strong></p>',
+      '<script>' + library.replace(/<\/script/gi, '<\\/script') + '</script>',
+      '<script>var f=' + scriptJson(figure) + ';Plotly.newPlot("chart",f.data,f.layout,' + scriptJson(CONFIG) + ');</script>',
+      '</body></html>'].join('\n');
+  }
+
+  const fileName = title => 'vibe-rounds-' + (String(title).replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'chart') + '.html';
+
+  const api = { build, withBrand, page, fileName, safe, CONFIG, BRAND };
 
   if (typeof document !== 'undefined') {
     let loading = null;
@@ -101,6 +128,20 @@
       if (seen) return render(el);
       watch.observe(el); resize.observe(el);
     };
+    let source = null;
+    const library = () => source || (source = fetch('/vendor/plotly.js').then(r => {
+      // a signed-out request is answered with 401, never with the script
+      if (!r.ok) throw new Error('The chart library could not be read. Sign in again and retry.');
+      return r.text();
+    }).catch(e => { source = null; throw e; }));
+    api.download = async (spec, context) => {
+      const url = URL.createObjectURL(new Blob([page(spec, context, await library())], { type: 'text/html;charset=utf-8' }));
+      const a = document.createElement('a');
+      a.href = url; a.download = fileName(context.title);
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+
     api.destroy = el => {
       watch.unobserve(el); resize.unobserve(el); state.delete(el);
       if (root.Plotly && el.data) root.Plotly.purge(el);
@@ -119,6 +160,10 @@
     assert.ok(!JSON.stringify(bar).includes('<a '));
     assert.deepStrictEqual(bar.data[0].marker.color, [ACCENT, NEGATIVE, ACCENT]);
     assert.throws(() => build(spec('nope')));
+    const evil = '</script><a href="x">';
+    const html = page({ type: 'bar', labels: [evil], series: [{ name: evil, values: [1] }] }, { title: evil, question: evil, facts: [evil], notes: [evil] }, 'var s="</script>";');
+    assert.strictEqual(html.match(/<\/script>/g).length, 2, 'only the two real script ends');
+    assert.ok(!html.includes('<a href') && html.includes(BRAND) && html.includes('not for clinical use'));
     console.log('viz-chart self-test passed');
   }
 })(typeof window !== 'undefined' ? window : globalThis);

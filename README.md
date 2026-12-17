@@ -18,7 +18,7 @@ Open http://localhost:3001 and sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`. 
 
 ## Ask in plain English
 
-On the **Analytics** tab: save a provider, key and model under **AI settings** (kept in the database, encrypted), set up the read-only connection (`db-readonly.sql`), then chat with the assistant. **Run query** writes one query per question; **Help me plan** talks through what this data can answer and can propose a query (press **Use this query** to move it into the editor). Check the SQL, run it, and the result is added to **Output** together with the query that gave it. Each output table has a **Download CSV** button. Each output also has a copy icon and a **Save query** button; saved queries (yours only, kept in the database) are listed under **Saved queries**, where you can load, copy or delete them.
+On the **Analytics** tab: save a provider, key and model under **AI settings** (kept in the database, encrypted), set up the read-only connection (`db-readonly.sql`), then chat with the assistant. **Run query** writes one query per question; **Help me plan** talks through what this data can answer and can propose a query (press **Use this query** to move it into the editor). Check the SQL, run it, and the result is added to **Output** together with the query that gave it. Each output table has a **Download CSV** button. Charts are drawn with Plotly, carry a **Vibe Rounds** label, and have a **Download HTML** button: one self-contained file (about 5 MB) that opens offline. Each output also has a copy icon and a **Save query** button; saved queries (yours only, kept in the database) are listed under **Saved queries**, where you can load, copy or delete them.
 
 ## Analytics templates
 
@@ -56,7 +56,7 @@ On the **Analytics** tab, open **Analytics templates** to ask a ready-made quest
 - Claim amounts are never added across currencies. Cancelled, draft and entered-in-error claims are left out. Coverage records are not limited to the current one.
 - Group A vs B compares two diagnoses inside the current population. Saved cohorts are not compared, because one cohort is always active and limits every read. Groups are not matched or adjusted.
 - Results are cut at 1000 rows and drill-down IDs at 500.
-- Not included: a block builder, sharing or exporting templates, AI-written templates, and new charts beyond the Output bar chart.
+- Not included: a block builder, sharing or exporting templates, AI-written templates, and new chart types beyond the Output bar chart (planned: see PLAN.md "Visualization templates").
 
 Developers: each `tpl-*.js` and routes module has `node <file> --selftest`; `test-templates-hard.js` runs every template on hand-made hard data (set `TEST_DATABASE_URL` to an empty PostgreSQL database).
 
