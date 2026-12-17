@@ -98,7 +98,6 @@ Read that section first; open [the blueprint](docs/VISUALIZATION_TEMPLATES_BLUEP
 **Core clinical charts**
 
 **Comparison and time**
-- [ ] V15 (S) G part 1: cohort comparison, nos. 86-95
 - [ ] V16 (S) G part 2: nos. 96-103 (radar, Venn / UpSet, parallel coordinates)
 - [ ] V17 (S) H part 1: trends, nos. 104-111
 - [ ] V18 (S) H part 2: intervals and calendars, nos. 112-120

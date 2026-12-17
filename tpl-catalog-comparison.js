@@ -109,3 +109,5 @@ FROM (SELECT coalesce(nullif(cls, ''), 'unknown') AS encounter_type, count(*) FI
   FROM flag GROUP BY 1) s WHERE encounters_period_1 + encounters_period_2 > 0 ORDER BY encounters_period_1 + encounters_period_2 DESC, 1`
   }
 ];
+
+module.exports.shared = { filters, groups, differ, twoGroups, GROUPS };

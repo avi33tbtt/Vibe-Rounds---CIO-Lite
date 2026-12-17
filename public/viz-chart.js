@@ -131,6 +131,21 @@
       data = [{ type: 'scatterpolar', mode: 'lines+markers', fill: 'toself', r: close(v), theta: close(names), line: { color: ACCENT }, hovertemplate: '%{theta}: %{r}<extra></extra>' }];
       Object.assign(layout, { showlegend: false, height: 460, polar: { radialaxis: { range: [0, 100] } } });
       layout.margin = { l: 90, r: 90, t: 48, b: 72 };
+    } else if (spec.type === 'overlay') {
+      // histograms over shared bins, drawn on top of each other and see-through
+      const names = unique(spec.labels);
+      data = series.map((s, i) => ({ type: 'bar', name: s.name, x: names, y: s.values, opacity: 0.55, marker: { color: COLORS[i % COLORS.length] } }));
+      Object.assign(layout, { barmode: 'overlay', bargap: 0, showlegend: true, height: 440, xaxis: { type: 'category', tickangle: -35 },
+        yaxis: { title: { text: safe(spec.valueTitle || '') }, automargin: true, rangemode: 'tozero', gridcolor: '#e1e6e9' } });
+      layout.margin.b = 150;
+    } else if (spec.type === 'dot') {
+      // one dot for each name on a shared value axis
+      const names = unique(spec.labels);
+      data = [{ type: 'scatter', mode: 'markers+text', x: series[0].values, y: names, text: series[0].values.map(v => (v === null ? '' : String(v))), textposition: 'top center',
+        marker: { size: 14, color: ACCENT }, hovertemplate: '%{y}: %{x}<extra></extra>' }];
+      Object.assign(layout, { showlegend: false, height: Math.max(240, 60 * names.length + 140), xaxis: { title: { text: safe(spec.valueTitle || '') }, automargin: true, gridcolor: '#e1e6e9' },
+        yaxis: { type: 'category', autorange: 'reversed', automargin: true, gridcolor: '#e1e6e9' } });
+      layout.margin.b = 92;
     } else if (spec.type === 'events') {
       // one dot for each event, on the line of its lane, placed by date
       const p = spec.points, lanes = distinct(p.map(i => i.lane)), names = unique(lanes);
@@ -346,7 +361,7 @@
     return { ...base, labels: rows.map(name), series: values.map(c => ({ name: c, values: rows.map(r => number(r[c])) })) };
   }
 
-  const CHART_TYPES = ['bar', 'line', 'pie', 'donut', 'kpi', 'kpibar', 'pyramid', 'histogram', 'box', 'treemap', 'heatmap', 'range', 'area', 'scatter', 'bullet', 'multiples', 'network', 'timeline', 'sankey', 'events', 'waterfall', 'radar'];
+  const CHART_TYPES = ['bar', 'line', 'pie', 'donut', 'kpi', 'kpibar', 'pyramid', 'histogram', 'box', 'treemap', 'heatmap', 'range', 'area', 'scatter', 'bullet', 'multiples', 'network', 'timeline', 'sankey', 'events', 'waterfall', 'radar', 'overlay', 'dot'];
   const api = { CHART_TYPES, build, fromRows, withBrand, page, fileName, safe, CONFIG, BRAND };
 
   if (typeof document !== 'undefined') {
@@ -473,7 +488,7 @@
     const ev = make({ type: 'events', labels: ['l', 'n'], values: ['d'] }, [{ l: evil, n: evil, d: '2020-01-02' }, { l: 'x', n: 'y', d: null }]);
     assert.strictEqual(ev.points.length, 1);
     assert.ok(build(ev).layout.annotations.some(a => a.text === BRAND) && !JSON.stringify(build(ev)).includes('<a '));
-    for (const type of ['waterfall', 'radar']) assert.ok(build({ type, labels: ['a', 'b'], series: [{ name: 'n', values: [1, 2] }] }).layout.annotations.some(a => a.text === BRAND), type);
+    for (const type of ['waterfall', 'radar', 'overlay', 'dot']) assert.ok(build({ type, labels: ['a', 'b'], series: [{ name: 'n', values: [1, 2] }] }).layout.annotations.some(a => a.text === BRAND), type);
     console.log('viz-chart self-test passed');
   }
 })(typeof window !== 'undefined' ? window : globalThis);
