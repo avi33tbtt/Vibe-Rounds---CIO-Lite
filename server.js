@@ -17,6 +17,7 @@ const explorerRoutes = require('./routes-explorer');
 const cohortRoutes = require('./routes-cohorts');
 const cohortStore = require('./cohort-store');
 const templateRoutes = require('./routes-templates');
+const myTemplateRoutes = require('./routes-my-templates');
 const enrichmentRoutes = require('./routes-enrichment');
 const rangeRoutes = require('./routes-ranges');
 const importRoutes = require('./routes-import');
@@ -51,6 +52,7 @@ savedRoutes.register(app, pool);
 cohortRoutes.register(app, () => readPool, pool);
 chatRoutes.register(app, pool);
 templateRoutes.register(app, () => readPool);
+myTemplateRoutes.register(app, pool);
 
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -73,6 +75,7 @@ async function start() {
   try { await pool.query(savedRoutes.TABLE_SQL); } catch (err) { console.error('Saved-queries table set-up failed:', err.message || err.code); }
   try { await pool.query(chatRoutes.TABLE_SQL); } catch (err) { console.error('Saved-chats table set-up failed:', err.message || err.code); }
   try { await pool.query(cohortStore.TABLE_SQL); } catch (err) { console.error('Cohorts table set-up failed:', err.message || err.code); }
+  try { await pool.query(myTemplateRoutes.TABLE_SQL); } catch (err) { console.error('Templates table set-up failed:', err.message || err.code); }
   // AI settings kept in the database (creates app_settings; must exist before the lock below)
   console.log('AI settings storage: ' + await llm.load(pool));
   // No usable DATABASE_READONLY_URL: create the SELECT-only role through this connection (must run before the lock below).

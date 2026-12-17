@@ -73,7 +73,6 @@ Read that section first; open the blueprint only for the part a task names. Ever
 **First templates**
 
 **Saving your own**
-- [ ] T05a (S) `analytics_templates` table (private: `readonly.js`, `sql-guard.js`, start-up before the lock); `/api/my-templates`, owner only, version on change
 - [ ] T05b (S) UI: save, rename, duplicate, open, delete; warn when a saved value is not in the current data
 
 **Rest of the catalog**

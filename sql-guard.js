@@ -10,7 +10,7 @@ const INSURANCE_MODES = ['v2', 'v4'], INSURANCE_NA = 'insurance data is coded by
 const EVENT_DATES = ['onset_date', 'effective_date', 'prescribed_date', 'performed_date', 'start_date', 'end_date', 'occurrence_date', 'period_start', 'period_end', 'service_start'];
 const CODE_COLS = ['code', 'code_system', 'medication_code', 'vaccine_code'];
 const BIRTH_COLS = ['birth_date', 'ref'];                                  // age needs these; V1 uses no dates at all
-const NOT_ALLOWED_TABLES = /(?<![A-Za-z0-9_])(?:fhir_[a-z_0-9]*|snomed_[a-z_0-9]*|cohorts|lite_cohorts|concept_overrides|pico_templates|code_enrichment|pg_[a-z_]+|information_schema)(?![A-Za-z0-9_])/i;
+const NOT_ALLOWED_TABLES = /(?<![A-Za-z0-9_])(?:fhir_[a-z_0-9]*|snomed_[a-z_0-9]*|cohorts|lite_cohorts|concept_overrides|pico_templates|analytics_templates|code_enrichment|pg_[a-z_]+|information_schema)(?![A-Za-z0-9_])/i;
 const JSON_DATE_KEY = /date|period|time|issued|authored|recorded|onset|effective|occurrence/i;
 
 const USES_INSURANCE = /\b(?:from|join)\s+(?:[a-z_]\w*(?:\s+(?:as\s+)?[a-z_]\w*)?\s*,\s*)*(?:cv|cl)\b(?!\s*\.)/i;
@@ -22,7 +22,7 @@ const FORBIDDEN = [
   'comment', 'lock', 'listen', 'notify', 'unlisten', 'begin', 'commit', 'rollback', 'savepoint', 'into', 'security',
   'set_config', 'pg_sleep', 'nextval', 'setval', 'lastval', 'dblink', 'lo_import', 'lo_export', 'lo_create', 'lo_unlink',
   'ts_stat', 'ts_rewrite', 'pg_terminate_backend', 'pg_cancel_backend', 'pg_reload_conf', 'pg_rotate_logfile', 'pg_switch_wal',
-  'users', 'sessions', 'saved_sessions', 'saved_queries', 'saved_chats', 'pattern_queries', 'pattern_runs', 'audit_log', 'app_settings', 'concept_overrides', 'information_schema'
+  'users', 'sessions', 'saved_sessions', 'saved_queries', 'saved_chats', 'pattern_queries', 'pattern_runs', 'audit_log', 'app_settings', 'concept_overrides', 'analytics_templates', 'information_schema'
 ];
 const FORBIDDEN_RE = new RegExp(`(?<![A-Za-z0-9_])(?:${FORBIDDEN.join('|')})(?![A-Za-z0-9_])`, 'i');
 const FORBIDDEN_PREFIX_RE = /(?<![A-Za-z0-9_])(?:pg_[a-z_]+|lo_[a-z_]+|current_setting|[a-z_]*_to_xml[a-z_]*)(?![A-Za-z0-9_])/i;   // pg_read_file, pg_ls_dir, pg_catalog tables, lo_* ...

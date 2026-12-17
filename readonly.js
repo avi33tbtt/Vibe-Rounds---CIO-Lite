@@ -4,7 +4,7 @@
 const { Pool } = require('pg');
 const { sslOption } = require('./db');
 
-const PRIVATE_TABLES = ['users', 'sessions', 'messages', 'app_settings', 'saved_queries', 'saved_chats', 'concept_overrides', 'cohorts', 'lite_cohorts'];
+const PRIVATE_TABLES = ['users', 'sessions', 'messages', 'app_settings', 'saved_queries', 'saved_chats', 'concept_overrides', 'cohorts', 'lite_cohorts', 'analytics_templates'];
 const bad = msg => Object.assign(new Error(msg), { status: 503 });
 
 // null when no read-only connection is configured
