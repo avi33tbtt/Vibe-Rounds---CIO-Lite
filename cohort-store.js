@@ -6,7 +6,15 @@
 // Self-test: node cohort-store.js --selftest
 const pop = require('./population');
 
-const TABLE_SQL = `CREATE TABLE IF NOT EXISTS cohorts (
+// Named lite_cohorts: the full Analytics app has its own, different "cohorts" table, which may be in the same database.
+// A table Lite made earlier under the old name (it has is_full) is renamed, so its cohorts are kept.
+const TABLE_SQL = `DO $$ BEGIN
+  IF to_regclass('public.lite_cohorts') IS NULL AND EXISTS (SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'cohorts' AND column_name = 'is_full') THEN
+    ALTER TABLE public.cohorts RENAME TO lite_cohorts;
+  END IF;
+END $$;
+CREATE TABLE IF NOT EXISTS lite_cohorts (
   id bigserial PRIMARY KEY,
   name text NOT NULL,
   description text NOT NULL DEFAULT '',
@@ -18,9 +26,9 @@ const TABLE_SQL = `CREATE TABLE IF NOT EXISTS cohorts (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
-CREATE UNIQUE INDEX IF NOT EXISTS cohorts_name_uniq ON cohorts (lower(name));
-CREATE UNIQUE INDEX IF NOT EXISTS cohorts_full_uniq ON cohorts (population_scope) WHERE is_full;
-CREATE UNIQUE INDEX IF NOT EXISTS cohorts_one_active ON cohorts (is_active) WHERE is_active;`;
+CREATE UNIQUE INDEX IF NOT EXISTS cohorts_name_uniq ON lite_cohorts (lower(name));
+CREATE UNIQUE INDEX IF NOT EXISTS cohorts_full_uniq ON lite_cohorts (population_scope) WHERE is_full;
+CREATE UNIQUE INDEX IF NOT EXISTS cohorts_one_active ON lite_cohorts (is_active) WHERE is_active;`;
 
 let pool = null;
 const init = p => { pool = p; };
@@ -43,9 +51,9 @@ function lost(rows, batches) {
 
 // db may be a client inside a transaction (batch delete). batches = the batch names that exist
 async function prune(db, batches) {
-  const rows = (await db.query('SELECT id, is_full, population_scope FROM cohorts')).rows;
+  const rows = (await db.query('SELECT id, is_full, population_scope FROM lite_cohorts')).rows;
   const ids = lost(rows, batches);
-  if (ids.length) await db.query('DELETE FROM cohorts WHERE id = ANY($1::bigint[])', [ids]);
+  if (ids.length) await db.query('DELETE FROM lite_cohorts WHERE id = ANY($1::bigint[])', [ids]);
   return ids.length;
 }
 
@@ -54,7 +62,7 @@ async function sync(db, batches) {
   await prune(db, batches);
   for (const p of populations(batches)) {
     // ON CONFLICT DO NOTHING covers both "already there" and a person's own cohort holding that name
-    await db.query(`INSERT INTO cohorts (name, description, population_scope, is_full) VALUES ($1, 'All patients of the population', $2, true)
+    await db.query(`INSERT INTO lite_cohorts (name, description, population_scope, is_full) VALUES ($1, 'All patients of the population', $2, true)
       ON CONFLICT DO NOTHING`, [p.name, p.scope]);
   }
 }
@@ -62,7 +70,7 @@ async function sync(db, batches) {
 // The active cohort, or null. An error is passed on: a query must never silently run on more patients than asked for.
 async function active() {
   if (!pool) return null;
-  return (await pool.query('SELECT id, name, criteria_sql, population_scope FROM cohorts WHERE is_active')).rows[0] || null;
+  return (await pool.query('SELECT id, name, criteria_sql, population_scope FROM lite_cohorts WHERE is_active')).rows[0] || null;
 }
 
 module.exports = { TABLE_SQL, init, populations, lost, prune, sync, active };

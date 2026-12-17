@@ -10,7 +10,7 @@ const INSURANCE_MODES = ['v2', 'v4'], INSURANCE_NA = 'insurance data is coded by
 const EVENT_DATES = ['onset_date', 'effective_date', 'prescribed_date', 'performed_date', 'start_date', 'end_date', 'occurrence_date', 'period_start', 'period_end', 'service_start'];
 const CODE_COLS = ['code', 'code_system', 'medication_code', 'vaccine_code'];
 const BIRTH_COLS = ['birth_date', 'ref'];                                  // age needs these; V1 uses no dates at all
-const NOT_ALLOWED_TABLES = /(?<![A-Za-z0-9_])(?:fhir_[a-z_0-9]*|snomed_[a-z_0-9]*|cohorts|concept_overrides|pico_templates|code_enrichment|pg_[a-z_]+|information_schema)(?![A-Za-z0-9_])/i;
+const NOT_ALLOWED_TABLES = /(?<![A-Za-z0-9_])(?:fhir_[a-z_0-9]*|snomed_[a-z_0-9]*|cohorts|lite_cohorts|concept_overrides|pico_templates|code_enrichment|pg_[a-z_]+|information_schema)(?![A-Za-z0-9_])/i;
 const JSON_DATE_KEY = /date|period|time|issued|authored|recorded|onset|effective|occurrence/i;
 
 const USES_INSURANCE = /\b(?:from|join)\s+(?:[a-z_]\w*(?:\s+(?:as\s+)?[a-z_]\w*)?\s*,\s*)*(?:cv|cl)\b(?!\s*\.)/i;
@@ -195,7 +195,7 @@ function selftest() {
   assert.deepStrictEqual(m([{ g: 'f', n: 2 }], [{ g: 'f', n: 2, __dd_ids: ['a', 'b'], __dd_n: 2 }]), [{ ids: ['a', 'b'], total: 2, truncated: false }]);
   assert.strictEqual(m([{ n: 1 }], [{ n: 1, __dd_ids: ['a'], __dd_n: 1 }, { n: 1, __dd_ids: ['b'], __dd_n: 1 }])[0], null);
   for (const q of ["gender = 'female'", "SELECT patient_id FROM dx WHERE code = '44054006';"]) assert.ok(checkCohortCriteria(q).ok, q);
-  for (const q of ['', 'true) OR (true', 'true; DROP TABLE p', 'patient_id IN (SELECT patient_id FROM fhir_patient_x)', 'SELECT * FROM cohorts', 'gender = $1', 'true -- x']) assert.ok(!checkCohortCriteria(q).ok, q);
+  for (const q of ['', 'true) OR (true', 'true; DROP TABLE p', 'patient_id IN (SELECT patient_id FROM fhir_patient_x)', 'SELECT * FROM cohorts', 'SELECT * FROM lite_cohorts', 'gender = $1', 'true -- x']) assert.ok(!checkCohortCriteria(q).ok, q);
   console.log('sql-guard.js self-test: all checks passed');
 }
 

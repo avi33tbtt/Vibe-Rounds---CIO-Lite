@@ -39,7 +39,7 @@ function register(app, readPoolOrGetter, pool) {
   // Patients the cohort holds now; runs the criteria on the read-only connection
   const count = cohort => readOnly(async c => (await buildScope(c, null, null, cohort)).patients);
   const get = async id => {
-    const r = (await pool.query('SELECT * FROM cohorts WHERE id = $1', [idOf(id)])).rows[0];
+    const r = (await pool.query('SELECT * FROM lite_cohorts WHERE id = $1', [idOf(id)])).rows[0];
     if (!r) throw bad('Unknown cohort.', 404);
     return r;
   };
@@ -64,8 +64,8 @@ function register(app, readPoolOrGetter, pool) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      await client.query('UPDATE cohorts SET is_active = false WHERE is_active');
-      const r = await client.query('UPDATE cohorts SET is_active = true WHERE id = $1', [idOf(id)]);
+      await client.query('UPDATE lite_cohorts SET is_active = false WHERE is_active');
+      const r = await client.query('UPDATE lite_cohorts SET is_active = true WHERE id = $1', [idOf(id)]);
       if (!r.rowCount) throw bad('Unknown cohort.', 404);
       await client.query('COMMIT');
     } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
@@ -74,7 +74,7 @@ function register(app, readPoolOrGetter, pool) {
   route('get', '/api/cohorts', 'Listing cohorts', async () => {
     const { batches } = await listTables(pool);
     await store.sync(pool, batches);
-    const rows = (await pool.query('SELECT * FROM cohorts ORDER BY population_scope, is_full DESC, lower(name)')).rows;
+    const rows = (await pool.query('SELECT * FROM lite_cohorts ORDER BY population_scope, is_full DESC, lower(name)')).rows;
     const cohorts = [];
     for (const r of rows) {
       let patients = null, error = null;
@@ -87,7 +87,7 @@ function register(app, readPoolOrGetter, pool) {
 
   route('post', '/api/cohorts', 'Creating the cohort', async req => {
     const v = await read(req.body);
-    const r = await pool.query('INSERT INTO cohorts (name, description, criteria_sql, population_scope, created_by) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+    const r = await pool.query('INSERT INTO lite_cohorts (name, description, criteria_sql, population_scope, created_by) VALUES ($1, $2, $3, $4, $5) RETURNING id',
       [v.name, v.description, v.criteria_sql, v.population_scope, req.user ? String(req.user.id) : null]);
     await activate(String(r.rows[0].id));
     return { id: String(r.rows[0].id), patients: v.patients };
@@ -97,20 +97,20 @@ function register(app, readPoolOrGetter, pool) {
     const old = await get(req.params.id);
     if (old.is_full) throw bad(FULL);
     const v = await read(req.body);
-    await pool.query('UPDATE cohorts SET name = $1, description = $2, criteria_sql = $3, population_scope = $4, updated_at = now() WHERE id = $5',
+    await pool.query('UPDATE lite_cohorts SET name = $1, description = $2, criteria_sql = $3, population_scope = $4, updated_at = now() WHERE id = $5',
       [v.name, v.description, v.criteria_sql, v.population_scope, old.id]);
     return { id: String(old.id), patients: v.patients };
   });
 
   route('post', '/api/cohorts/:id/activate', 'Activating the cohort', async req => { await activate(req.params.id); return {}; });
   route('post', '/api/cohorts/:id/deactivate', 'Deactivating the cohort', async req => {
-    await pool.query('UPDATE cohorts SET is_active = false WHERE id = $1', [idOf(req.params.id)]);
+    await pool.query('UPDATE lite_cohorts SET is_active = false WHERE id = $1', [idOf(req.params.id)]);
     return {};
   });
   route('delete', '/api/cohorts/:id', 'Deleting the cohort', async req => {
     const old = await get(req.params.id);
     if (old.is_full) throw bad(FULL);
-    await pool.query('DELETE FROM cohorts WHERE id = $1', [old.id]);
+    await pool.query('DELETE FROM lite_cohorts WHERE id = $1', [old.id]);
     return {};
   });
 }

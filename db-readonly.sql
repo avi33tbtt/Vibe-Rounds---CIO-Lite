@@ -3,7 +3,7 @@
 --   psql "<admin connection to the app database>" -v ro_password='long-random-password' \
 --        -v owner_role='role_the_app_connects_as' -v db_name='database_name' -f db-readonly.sql
 -- Then set DATABASE_READONLY_URL=postgres://cio_readonly:<password>@<host>:<port>/<db> and restart the app.
--- The role can read the fhir_* tables and code_enrichment only. The app also revokes users, sessions, messages, app_settings, saved_queries, saved_chats, concept_overrides and cohorts at start-up.
+-- The role can read the fhir_* tables and code_enrichment only. The app also revokes users, sessions, messages, app_settings, saved_queries, saved_chats, concept_overrides, cohorts and lite_cohorts at start-up.
 \set ON_ERROR_STOP on
 
 CREATE ROLE cio_readonly LOGIN PASSWORD :'ro_password' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;

@@ -69,7 +69,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 Read that section first; open the blueprint only for the part a task names. Every task ends with `node --check`, the module's `--selftest`, and for routes a run on PostgreSQL with synthetic data.
 
 **Foundation**
-- [ ] T01b (S) `tpl-english.js`: question from a specification (§6): display terms, unit of analysis, absent values worded properly; self-test
 - [ ] T01c (S) `custom-views.js`: `code_system` on `rx`, `pr`, `im`, also under V3 / V5; add it to the view list in the AI prompt; check plain-English runs still work
 
 **First path, end to end**

@@ -125,8 +125,9 @@ function register(app, readPoolOrGetter, pool) {
     res.set('Cache-Control', 'no-store');
     try { res.json({ success: true, deleted: await remove(pool, kind, req.params.name) }); }
     catch (e) {
-      console.error('Delete failed:', e.status ? e.message : (e.code || 'error'));
-      res.status(e.status || 500).json({ success: false, error: e.status ? e.message : 'Delete failed' });
+      console.error('Delete failed:', e.status ? e.message : (e.code || 'error') + ' ' + e.message);
+      // Only administrators with the import password get here, so the database's reason is shown
+      res.status(e.status || 500).json({ success: false, error: e.status ? e.message : 'Delete failed: ' + String(e.message).slice(0, 200) });
     }
   });
   del('/api/batches/:name', 'batch');
