@@ -7,6 +7,9 @@
 //          { type: 'box', boxes: [{ name, min, q1, median, q3, max }], valueTitle }      quartiles come from SQL
 //          { type: 'treemap', items: [{ name, parent, value }] }
 //          { type: 'heatmap', x: [], y: [], z: [[number or null]], valueTitle }          null = no record, left blank
+//          { type: 'network', nodes: [{ name, weight }], edges: [{ a, b, value }] }       a and b are positions in nodes
+//          { type: 'timeline', points: [{ name, start, end }] }                           dates as YYYY-MM-DD
+//          { type: 'sankey', left: [], right: [], links: [{ from, to, value }] }           from and to are positions in left and right
 //
 // Self-test: node public/viz-chart.js --selftest
 (function (root) {
@@ -95,6 +98,32 @@
       Object.assign(layout, { showlegend: false, height: 220 * rows + 80, grid: { rows, columns: cols, pattern: 'independent', ygap: 0.55, xgap: 0.18 },
         annotations: series.map((s, i) => ({ text: short(s.name), showarrow: false, xref: 'x' + axis(i) + ' domain', yref: 'y' + axis(i) + ' domain', x: 0, y: 1.05, xanchor: 'left', yanchor: 'bottom' })) });
       series.forEach((s, i) => { layout['xaxis' + axis(i)] = { type: 'category', nticks: 8 }; layout['yaxis' + axis(i)] = { automargin: true, gridcolor: '#e1e6e9' }; });
+      layout.margin.b = 92;
+    } else if (spec.type === 'network') {
+      // nodes on a circle, one line for each pair; a thicker line means more patients with both
+      const n = spec.nodes, top = Math.max(1, ...spec.edges.map(e => e.value)), heavy = Math.max(1, ...n.map(i => i.weight));
+      const at = n.map((_, i) => { const a = 2 * Math.PI * i / n.length - Math.PI / 2; return { x: Math.cos(a), y: Math.sin(a) }; });
+      data = spec.edges.map(e => ({ type: 'scatter', mode: 'lines', x: [at[e.a].x, at[e.b].x], y: [at[e.a].y, at[e.b].y], hoverinfo: 'skip', showlegend: false,
+        line: { width: 1 + 7 * e.value / top, color: 'rgba(37,125,224,0.45)' } }));
+      data.push({ type: 'scatter', mode: 'markers+text', x: at.map(p => p.x), y: at.map(p => p.y), text: n.map(i => safe(short(i.name))),
+        textposition: at.map(p => (p.x >= 0 ? 'middle right' : 'middle left')), showlegend: false, marker: { size: n.map(i => 10 + 16 * i.weight / heavy), color: ACCENT },
+        customdata: n.map(i => [safe(i.name), i.weight]), hovertemplate: '%{customdata[0]}: %{customdata[1]}<extra></extra>' });
+      Object.assign(layout, { showlegend: false, height: 560, xaxis: { visible: false, range: [-2.3, 2.3] }, yaxis: { visible: false, range: [-1.35, 1.35] } });
+      layout.margin.b = 92;
+    } else if (spec.type === 'timeline') {
+      // one bar for each name, from its first to its latest date (at least one day wide)
+      const p = spec.points, names = unique(p.map(i => i.name)), DAY = 86400000;
+      data = [{ type: 'bar', orientation: 'h', y: names, base: p.map(i => i.start), x: p.map(i => Math.max(DAY, Date.parse(i.end) - Date.parse(i.start) + DAY)),
+        marker: { color: ACCENT }, customdata: p.map(i => [safe(i.name), i.start, i.end]), hovertemplate: '%{customdata[0]}: %{customdata[1]} to %{customdata[2]}<extra></extra>' }];
+      Object.assign(layout, { showlegend: false, height: Math.max(260, 26 * names.length + 160), xaxis: { type: 'date', gridcolor: '#e1e6e9' },
+        yaxis: { type: 'category', autorange: 'reversed', automargin: true } });
+      layout.margin.b = 92;
+    } else if (spec.type === 'sankey') {
+      // bands from the names on the left to the names on the right; a band is as wide as its value
+      const left = spec.left, right = spec.right;
+      data = [{ type: 'sankey', orientation: 'h', arrangement: 'snap', node: { pad: 16, thickness: 18, label: [...left, ...right].map(l => safe(short(l))), color: [...left.map(() => COLORS[0]), ...right.map(() => COLORS[1])] },
+        link: { source: spec.links.map(l => l.from), target: spec.links.map(l => left.length + l.to), value: spec.links.map(l => l.value), color: 'rgba(102,116,125,0.3)' } }];
+      Object.assign(layout, { showlegend: false, height: Math.max(420, 28 * Math.max(left.length, right.length) + 160) });
       layout.margin.b = 92;
     } else if (spec.type === 'pyramid') {
       // the first series grows to the left; the axis and the hover text show counts without the minus sign
@@ -193,7 +222,7 @@
 
   // A visualization template's figure specification (from the server) applied to the rows of a run.
   // labels: the column(s) naming a position; group: the column that splits it into series (bar) or rows (heatmap).
-  const MAX_SERIES = 8, MAX_CATEGORIES = 40;
+  const MAX_SERIES = 8, MAX_CATEGORIES = 40, MAX_EDGES = 40, MAX_LINKS = 60;
   const text = v => (v === null || v === undefined || v === '' ? 'unknown' : String(v));
   const number = v => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
   // distinct values in the order first seen
@@ -254,6 +283,27 @@
       const points = rows.map(r => { const [a, b, c] = values.map(v => number(r[v])); return type === 'range' ? { name: name(r), low: a, mid: b, high: c } : { name: name(r), value: a, low: b, high: c }; })
         .filter(p => (type === 'range' ? p.low !== null && p.mid !== null && p.high !== null : p.value !== null));
       return points.length ? { type, points, valueTitle } : null;
+    }
+    if (type === 'network' || type === 'sankey') {
+      // labels: [first, second]; values: [weight]. Pairs with no patients or with the same name on both sides are left out.
+      const all = rows.map(r => ({ a: text(r[labels[0]]), b: text(r[labels[1]]), value: number(r[values[0]]) })).filter(e => e.value !== null && e.value > 0 && (type === 'sankey' || e.a !== e.b));
+      const cap = type === 'network' ? MAX_EDGES : MAX_LINKS, kept = all.slice(0, cap);
+      const note = all.length > cap ? 'The chart shows the first ' + cap + ' of ' + all.length + ' pairs; the table has all of them.' : undefined;
+      if (!kept.length) return null;
+      if (type === 'sankey') {
+        const left = distinct(kept.map(e => e.a)), right = distinct(kept.map(e => e.b));
+        return { type, note, left, right, links: kept.map(e => ({ from: left.indexOf(e.a), to: right.indexOf(e.b), value: e.value })), valueTitle };
+      }
+      const names = distinct(kept.flatMap(e => [e.a, e.b])), weight = new Map(names.map(n => [n, 0]));
+      kept.forEach(e => { weight.set(e.a, weight.get(e.a) + e.value); weight.set(e.b, weight.get(e.b) + e.value); });
+      return { type, note, nodes: names.map(name => ({ name, weight: weight.get(name) })), edges: kept.map(e => ({ a: names.indexOf(e.a), b: names.indexOf(e.b), value: e.value })), valueTitle };
+    }
+    if (type === 'timeline') {
+      // values: [first date, latest date]; a row with a missing or unreadable date is left out
+      const day = v => { const t = Date.parse(text(v)); return Number.isNaN(t) ? null : new Date(t).toISOString().slice(0, 10); };
+      const all = rows.map(r => ({ name: name(r), start: day(r[values[0]]), end: day(r[values[1]]) })).filter(p => p.start && p.end).map(p => (p.end < p.start ? { ...p, start: p.end, end: p.start } : p));
+      if (!all.length) return null;
+      return { type, note: all.length > MAX_CATEGORIES ? 'The chart shows the first ' + MAX_CATEGORIES + ' of ' + all.length + ' rows; the table has all of them.' : undefined, points: all.slice(0, MAX_CATEGORIES), valueTitle };
     }
     if (type === 'scatter') {
       const points = rows.map(r => ({ x: number(r[values[0]]), y: number(r[values[1]]) })).filter(p => p.x !== null && p.y !== null);
@@ -375,6 +425,21 @@
     assert.strictEqual(others[1].items.length, 3);
     assert.ok(/first 40/.test(make({ type: 'heatmap', labels: ['a'], group: 'g' }, Array.from({ length: 41 }, (_, i) => ({ a: 'a' + i, g: 'g', n: 1 }))).note) && !others[0].note);
     assert.strictEqual(make({ type: 'heatmap', labels: ['a'], group: 'zz' }, long), null);
+    // network, timeline, sankey (V11)
+    const pairs = [{ a: 'x', b: 'y', n: 3 }, { a: 'x', b: 'z', n: '1' }, { a: 'y', b: 'y', n: 9 }, { a: 'q', b: 'r', n: 0 }];
+    const net = make({ type: 'network', labels: ['a', 'b'], values: ['n'] }, pairs);
+    assert.deepStrictEqual([net.nodes.map(i => i.name), net.edges.length, net.nodes[0].weight], [['x', 'y', 'z'], 2, 4], 'same-name and empty pairs are left out');
+    const flow = make({ type: 'sankey', labels: ['a', 'b'], values: ['n'] }, pairs);
+    assert.deepStrictEqual([flow.left, flow.right, flow.links.length], [['x', 'y'], ['y', 'z'], 3], 'a name on both sides stays two nodes');
+    const line = make({ type: 'timeline', labels: ['a'], values: ['s', 'e'] }, [{ a: evil, s: '2020-05-01', e: '2020-01-01' }, { a: 'n', s: null, e: '2020-01-01' }, { a: 'b', s: '2020-01-01', e: 'no' }]);
+    assert.deepStrictEqual([line.points.length, line.points[0].start, line.points[0].end], [1, '2020-01-01', '2020-05-01'], 'dates are put in order and unreadable rows are left out');
+    for (const s of [net, flow, line]) {
+      const f = build(s);
+      assert.strictEqual(f.layout.annotations.filter(a => a.text === BRAND).length, 1, s.type);
+      assert.ok(!JSON.stringify(f).includes('<a '), s.type);
+    }
+    assert.strictEqual(make({ type: 'network', labels: ['a', 'b'], values: ['n'] }, [{ a: 'x', b: 'x', n: 1 }]), null);
+    assert.ok(/first 40/.test(make({ type: 'network', labels: ['a', 'b'], values: ['n'] }, Array.from({ length: 41 }, (_, i) => ({ a: 'a' + i, b: 'b' + i, n: 1 }))).note));
     console.log('viz-chart self-test passed');
   }
 })(typeof window !== 'undefined' ? window : globalThis);

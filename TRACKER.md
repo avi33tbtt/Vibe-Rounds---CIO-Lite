@@ -96,7 +96,6 @@ Read that section first; open [the blueprint](docs/VISUALIZATION_TEMPLATES_BLUEP
 **Test data** (see PLAN.md "Synthetic data for testing the charts")
 
 **Core clinical charts**
-- [ ] V11 (S) D: medications, nos. 45-56
 - [ ] V12 (S) E: procedures, immunizations, encounters, nos. 57-70
 - [ ] V13 (S) F part 1: patient timelines and trajectories, nos. 71-77 (patient picker, download confirmation)
 - [ ] V14 (S) F part 2: patient views, nos. 78-85
