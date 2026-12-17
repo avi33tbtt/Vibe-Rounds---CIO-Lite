@@ -89,7 +89,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Analytics round 2 (see PLAN.md "Analytics round 2")
-- [ ] P06 (M) Comparison templates
 - [ ] P07 (S) Data quality templates
 - [ ] P08 (M) Charts for trends and groupings
 - [ ] P09 (M) Include / exclude conditions

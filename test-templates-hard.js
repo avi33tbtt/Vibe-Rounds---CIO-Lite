@@ -59,6 +59,21 @@ for (const [id, p, value, date] of [['qo1', 'q1', 10, '2025-01-01'], ['qo2', 'q1
   pAdd({ resourceType: 'Observation', id, status: 'final', subject: subject(p), code: code(LOINC, 'pat'), valueQuantity: { value, unit: 'u' }, effectiveDateTime: date });
 const PATBUNDLE = { resourceType: 'Bundle', type: 'collection', entry: PAT };
 
+// Comparison templates (P06), batch hardcmp. Group A = diagnosis CA: c1, c2. Group B = diagnosis CB: c3, c4. c5 has both (left out of
+// both groups) and c6 neither. Test 'cmp' in u: A 10, 20; B 30, 50; c5 999 and c6 5 are in no group; c1 also has 7 in another unit.
+const CMP = []; const cAdd = r => CMP.push({ resource: r });
+for (let i = 1; i <= 6; i++) cAdd({ resourceType: 'Patient', id: `c${i}`, gender: i % 2 ? 'female' : 'male', birthDate: '1980-01-01' });
+const cDx = (id, p, c) => cAdd({ resourceType: 'Condition', id, subject: subject(p), code: code(SNOMED, c), onsetDateTime: '2025-01-01' });
+cDx('cd1', 'c1', 'CA'); cDx('cd2', 'c2', 'CA'); cDx('cd3', 'c3', 'CB'); cDx('cd4', 'c4', 'CB'); cDx('cd5', 'c5', 'CA'); cDx('cd6', 'c5', 'CB');
+for (const [id, p, value, unit] of [['co1', 'c1', 10, 'u'], ['co2', 'c2', 20, 'u'], ['co3', 'c3', 30, 'u'], ['co4', 'c4', 50, 'u'], ['co5', 'c5', 999, 'u'], ['co6', 'c6', 5, 'u'], ['co7', 'c1', 7, 'other']])
+  cAdd({ resourceType: 'Observation', id, status: 'final', subject: subject(p), code: code(LOINC, 'cmp'), valueQuantity: { value, unit }, effectiveDateTime: '2025-01-15' });
+const cMed = (id, p, c) => cAdd({ resourceType: 'MedicationRequest', id, status: 'active', intent: 'order', subject: subject(p), medicationCodeableConcept: code('http://www.nlm.nih.gov/research/umls/rxnorm', c), authoredOn: '2025-01-11' });
+cMed('cm1', 'c1', 'mA'); cMed('cm2', 'c2', 'mA'); cMed('cm3', 'c3', 'mA'); cMed('cm4', 'c4', 'mB'); cMed('cm5', 'c5', 'mB');
+for (const [id, p, cls, start] of [['ce1', 'c1', 'AMB', '2025-01-10'], ['ce2', 'c1', 'IMP', '2025-02-10'], ['ce3', 'c3', 'AMB', '2025-08-10'], ['ce4', 'c5', 'AMB', '2025-03-01']])
+  cAdd({ resourceType: 'Encounter', id, status: 'finished', class: { code: cls }, subject: subject(p), period: { start } });
+cAdd({ resourceType: 'Encounter', id: 'ce5', status: 'finished', class: { code: 'AMB' }, subject: subject('c1') });   // no date: left out of the periods
+const CMPBUNDLE = { resourceType: 'Bundle', type: 'collection', entry: CMP };
+
 // ---- running ------------------------------------------------------------------------------------------------------
 let cookie = '';
 async function call(path, body) {
@@ -87,6 +102,9 @@ async function checks() {
     'medications-with-without-diagnosis': { diagnosis: diag(SNOMED, 'X') },
     'overdue-test': { diagnosis: diag(SNOMED, 'X'), measure: test(LOINC, '2339-0') }, 'follow-up-visit': { diagnosis: diag(SNOMED, 'X') },
     'pathway-funnel': { diagnosis: diag(SNOMED, 'X'), measure: test(LOINC, '2339-0'), medication: { domain: 'medication', system: null, code: 'none' } },
+    'compare-test-groups': { diagnosis_a: diag(SNOMED, 'X'), diagnosis_b: diag(SNOMED, 'all'), ...glucose }, 'compare-medications-groups': { diagnosis_a: diag(SNOMED, 'X'), diagnosis_b: diag(SNOMED, 'all') },
+    'compare-encounters-groups': { diagnosis_a: diag(SNOMED, 'X'), diagnosis_b: diag(SNOMED, 'all') },
+    'compare-encounters-periods': { period_a: { kind: 'absolute', from: '2025-01-01', to: '2025-06-30' }, period_b: { kind: 'relative', value: 6, unit: 'month' } },
     'diagnosis-order': { diagnosis_a: diag(SNOMED, 'X'), diagnosis_b: diag(SNOMED, 'all') } };
   const { DEFINITIONS } = require('./routes-templates');
   const both = {}, failed = [];
@@ -214,6 +232,21 @@ async function checks() {
   assert.deepStrictEqual(await fu(30), [['1 visit recorded', 2]]);
   assert.deepStrictEqual(await fu(7), [['1 visit recorded', 1], ['2 no visit recorded', 1]]);
   assert.deepStrictEqual((await pat('pathway-funnel', { diagnosis: R, measure: test(LOINC, 'pat'), medication: m111 })).map(r => [r.step, r.patients]), [['1 diagnosis', 2], ['2 then the test', 2], ['3 then the medication', 1]]);
+  // comparison (P06), batch hardcmp: c5 has both diagnoses and is in neither group
+  const cmp = async (id, parameters = {}) => (await run(id, { diagnosis_a: diag(SNOMED, 'CA'), diagnosis_b: diag(SNOMED, 'CB'), ...parameters }, 'batch:hardcmp')).rows;
+  const ct = await cmp('compare-test-groups', { measure: test(LOINC, 'cmp'), unit: 'u' });
+  assert.deepStrictEqual(ct.map(r => [r.comparison_group, r.patients, r.tests, Number(r.mean), Number(r.median), Number(r.lowest), Number(r.highest), Number(r.mean_minus_group_a)]),
+    [['A only', 2, 2, 15, 15, 10, 20, 0], ['B only', 2, 2, 40, 40, 30, 50, 25]]);
+  const cmed = await cmp('compare-medications-groups');
+  assert.deepStrictEqual(cmed.map(r => [r.code, r.patients_a, r.patients_b, Number(r.percent_a), Number(r.percent_b), Number(r.difference_points)]),
+    [['mA', 2, 1, 100, 50, 50], ['mB', 0, 1, 0, 50, -50]]);
+  const cenc = await cmp('compare-encounters-groups');
+  assert.deepStrictEqual(cenc.map(r => [r.comparison_group, r.patients, r.with_encounter, Number(r.percent_with_encounter), r.encounters, Number(r.mean_per_patient), Number(r.median_per_patient)]),
+    [['A only', 2, 1, 50, 3, 1.5, 1.5], ['B only', 2, 1, 50, 1, 0.5, 0.5]]);   // c1 has 3 encounters, one without a date: it counts here
+  const cper = (await run('compare-encounters-periods', { period_a: { kind: 'absolute', from: '2025-01-01', to: '2025-06-30' }, period_b: { kind: 'absolute', from: '2025-07-01', to: '2025-12-31' } }, 'batch:hardcmp')).rows;
+  assert.deepStrictEqual(cper.map(r => [r.encounter_type, r.encounters_period_1, r.encounters_period_2, r.difference, r.percent_change === null ? null : Number(r.percent_change)]),
+    [['AMB', 2, 1, -1, -50], ['IMP', 1, 0, -1, -100]]);   // c1 and c5 in the first period, c3 in the second; the encounter with no date is left out
+  assert.deepStrictEqual((await call('/api/templates/preview', { spec: { spec_version: '1.0', template_id: 'compare-test-groups', template_version: 1, parameters: { diagnosis_a: diag(SNOMED, 'CA'), diagnosis_b: diag(SNOMED, 'CA'), measure: test(LOINC, 'cmp'), unit: 'u' }, scope: { batch_id: 'batch:hardcmp' } } }).catch(e => ({ errors: [e.message] }))).errors.length > 0, true, 'the same diagnosis twice is refused');
   const count = await run('patient-count');
   assert.strictEqual(count.rows[0].patients, MANY);
   assert.strictEqual(count.drilldown.rows[0].ids.length, count.drilldown.cap);
@@ -236,6 +269,7 @@ async function checks() {
     for (const batchId of ['hardone', 'hardone_2']) await call('/api/import-fhir', { batchId, bundle: BUNDLE });
     await call('/api/import-fhir', { batchId: 'hardtime', bundle: TIMEBUNDLE });
     await call('/api/import-fhir', { batchId: 'hardpat', bundle: PATBUNDLE });
+    await call('/api/import-fhir', { batchId: 'hardcmp', bundle: CMPBUNDLE });
     await checks();
     console.log('test-templates-hard.js: all checks passed');
   } catch (e) { console.error(log.slice(-1500)); throw e; } finally { server.kill(); }

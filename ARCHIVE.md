@@ -129,3 +129,4 @@ Tasks move here from [TRACKER.md](TRACKER.md) when finished.
 - [x] P03 Multimorbidity templates (2026-12-17)
 - [x] P04 Utilization templates (2026-12-17)
 - [x] P05 Care quality templates (2026-12-17)
+- [x] P06 Comparison templates (2026-12-17)
