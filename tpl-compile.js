@@ -7,6 +7,7 @@
 //   sql(t)     returns one SELECT reading the CTE `pop` (patient_id, gender, birth_date, age): the chosen patients.
 //              t.param(key) reads a parameter, t.bind(value) returns its placeholder. Every parameter given must be read,
 //              so the English question can never name a choice the SQL ignores.
+//   check(p)   optional: returns { path, message } when the parameters clash with each other, else null
 //   dates      true when the SQL reads event dates (V4; a period parameter does the same)
 //   insurance  true when it reads cv / cl (no enriched codes there)
 // Population filters handled here for every template: parameters gender (value, multi), age_min, age_max.
@@ -31,6 +32,10 @@ function compile(input, definition, options = {}) {
   const pop = spec.population;
   if (pop.concept) return fail('population.concept', 'A population by diagnosis is not supported yet.');
   for (const k of ['include', 'exclude']) if (pop[k].length) return fail('population.' + k, 'This condition is not supported yet.');
+
+  // a rule between parameters that one parameter alone cannot state: { path, message } or null
+  const clash = definition.check && definition.check(params);
+  if (clash) return fail(clash.path, clash.message);
 
   const values = [], used = new Set();
   const bind = v => '$' + values.push(v);
@@ -98,6 +103,8 @@ module.exports.selftest = () => {
   no(compile(spec({}), { ...def, sql: () => 'SELECT count(*) FROM dx WHERE onset_date IS NULL' }), 'sql');
   no(compile(spec({}), { ...def, insurance: true }, { enrich: ['dx'] }), 'scope');
   assert.strictEqual(compile(spec({}), { ...def, sql: () => 'SELECT avg(age) AS mean_age FROM pop' }).drilldown, false);
+  no(compile(spec({ age_min: 5 }), { ...def, check: p => p.age_min === 5 ? { path: 'parameters.age_min', message: 'No.' } : null }), 'parameters.age_min');
+  assert.ok(compile(spec({ age_min: 6 }), { ...def, check: p => p.age_min === 5 ? { path: 'x', message: 'No.' } : null }).ok);
   console.log('tpl-compile.js self-test: all checks passed');
 };
 if (require.main === module && process.argv.includes('--selftest')) module.exports.selftest();

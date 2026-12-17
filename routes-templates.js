@@ -29,7 +29,7 @@ const { normalizeEnrich } = require('./enrich-keys');
 const { verifyReadOnly } = require('./readonly');
 const options = require('./tpl-options');
 
-const DEFINITIONS = [...require('./tpl-catalog-people')];
+const DEFINITIONS = [...require('./tpl-catalog-people'), ...require('./tpl-catalog-diagnoses')];
 const byId = new Map(DEFINITIONS.map(d => [d.id, d]));
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -123,8 +123,8 @@ module.exports.selftest = () => {
   for (const d of DEFINITIONS) {
     // every choice must show in the English question
     for (const k of Object.keys(d.params)) assert.ok(d.english.includes(/^age_/.test(k) ? '{age}' : `{${k}}`), d.id + ' ' + k);
-    assert.ok(!('sql' in detail(d)));
-    const plain = preview({ spec_version: '1.0', template_id: d.id, template_version: d.version });
+    assert.ok(!('sql' in detail(d)) && !('example' in detail(d)) && !('check' in detail(d)));
+    const plain = preview({ spec_version: '1.0', template_id: d.id, template_version: d.version, parameters: d.example || {} });
     assert.ok(plain.errors.length === 0 && plain.english && plain.sql && plain.drilldown, d.id + ' ' + JSON.stringify(plain.errors));
   }
   const spec = { spec_version: '1.0', template_id: 'patient-count', template_version: 1, parameters: { gender: ['female'], age_min: 30, age_max: 70 }, scope: { batch_id: 'batch:a', cohort: { id: '9', name: 'Forged' } } };
@@ -148,6 +148,17 @@ module.exports.selftest = () => {
   assert.ok(/in 5-year age bands/.test(g5.english) && /recorded as female/.test(g5.english) && /aged 20 or over/.test(g5.english));
   assert.strictEqual(ab('age-distribution', { band_size: '7' }).errors[0].path, 'parameters.band_size');
   assert.strictEqual(ab('age-distribution', { band_size: "10'; DROP TABLE p;--" }).sql, null);
+  // diagnoses: concepts are bound as code + system, never as text in the SQL; one diagnosis twice is refused
+  const dm = (code, system) => ({ domain: 'diagnosis', system, code, display: 'Name' });
+  const one = preview({ spec_version: '1.0', template_id: 'patients-with-diagnosis', template_version: 1, parameters: { diagnosis: dm("44054006'; DROP TABLE dx;--", null) } });
+  assert.deepStrictEqual(one.values, ["44054006'; DROP TABLE dx;--", null]);
+  assert.ok(!one.sql.includes('DROP') && /IS NOT DISTINCT FROM \$2::text/.test(one.sql) && one.drilldown);
+  assert.ok(/have a recorded diagnosis of Name\? Counted/.test(one.english));
+  const two = (a, b) => preview({ spec_version: '1.0', template_id: 'patients-with-two-diagnoses', template_version: 1, parameters: { diagnosis_a: a, diagnosis_b: b } });
+  assert.strictEqual(two(dm('1', 's'), dm('1', 's')).errors[0].path, 'parameters.diagnosis_b');
+  assert.ok(two(dm('1', 's'), dm('1', 't')).errors.length === 0 && two(dm('1', 's'), dm('2', 's')).values.length === 4);
+  assert.strictEqual(preview({ spec_version: '1.0', template_id: 'patients-with-diagnosis', template_version: 1 }).errors[0].path, 'parameters.diagnosis');
+  assert.deepStrictEqual(preview({ spec_version: '1.0', template_id: 'diagnosis-frequency', template_version: 1 }).values, [20]);
   console.log('routes-templates.js self-test: all checks passed');
 };
 if (require.main === module && process.argv.includes('--selftest')) module.exports.selftest();
