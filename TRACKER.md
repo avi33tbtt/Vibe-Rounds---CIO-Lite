@@ -80,7 +80,7 @@ Read that section first; open the blueprint only for the part a task names. Ever
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 **After the templates**
-- [ ] A05f (S) Output section: Suggest next steps and Insights on all output (AI). The analytics templates serve as the catalog. Insights sends result tables to the model: aggregated results only, never drill-down IDs, and say so on screen. Split if larger than S
+- [ ] A05f-b (S) Output section: Suggest next steps (AI). The model picks from the analytics templates catalog; nothing runs until you press a button; your choices go back with the next request
 
 ## Later
 Deferred: "do next" skips these until asked.

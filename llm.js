@@ -186,4 +186,4 @@ function register(app, opts = {}) {
   });
 }
 
-module.exports = { register, getConfig, request, load };
+module.exports = { register, getConfig, request, load, labelOf };

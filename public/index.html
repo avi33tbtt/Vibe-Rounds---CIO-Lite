@@ -340,12 +340,15 @@
         <button type="button" id="outTables" title="Hide or show the tables of every run">Hide all tables</button>
         <button type="button" id="outSaveSession" title="Keeps every run below under a name in the database (yours only)">Save session</button>
         <button type="button" id="outOpenSession" title="Lists your saved sessions so you can open one">Open saved session</button>
+        <button type="button" id="outInsights" title="Sends the result tables of every run below to the AI model and shows its reading">Insights on all output (AI)</button>
         <button type="button" id="outClear">Clear output</button>
         <button type="button" id="outDownload">Download output JSON</button>
         <button type="button" id="outUpload">Upload output JSON</button>
         <input type="file" id="outFile" accept=".json,application/json" hidden>
       </div>
+      <p class="an-muted" id="outInsNote">Insights (AI) sends the result tables of every run to your AI provider: aggregated tables only, patient-id columns removed, at most 40 rows per table. Case IDs from Drill down are never sent.</p>
       <div id="outStatus" class="status-output" role="status"></div>
+      <div id="outInsOut" class="card" hidden></div>
       <div id="sessPanel" class="card" hidden></div>
       <div id="outEmpty" class="an-muted">No output yet. Run a query above.</div>
       <div id="outRuns"></div>
@@ -398,6 +401,7 @@
 <script src="/chats.js"></script>
 <script src="/output.js"></script>
 <script src="/sessions.js"></script>
+<script src="/insights.js"></script>
 <script src="/compare.js"></script>
 <script src="/custom.js"></script>
 <script src="/templates.js"></script>

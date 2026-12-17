@@ -54,6 +54,10 @@ On the **Analytics** tab, open **Analytics templates** to ask a ready-made quest
 
 Developers: each `tpl-*.js` and routes module has `node <file> --selftest`; `test-templates-hard.js` runs every template on hand-made hard data (set `TEST_DATABASE_URL` to an empty PostgreSQL database).
 
+## Insights on all output (AI)
+
+In the **Output** section, **Insights on all output (AI)** sends the result tables of every run to the AI provider saved under **AI settings** and shows a short reading: overview, key findings, connections across runs, caveats and suggested next analyses. What is sent: run titles, the question a template answers, column names and at most 40 rows per table (14 columns, long text cut). Columns that look like patient identifiers or free text are removed on the server, case IDs from **Drill down** are never part of the output data, and the screen says what was sent. The reading is marked AI-generated, is descriptive and unadjusted, and is not shown again after a reload (it is not part of a saved session).
+
 ## Saved sessions
 
 In the **Output** section, **Save session** keeps every run below (tables, queries, template questions and values) under a name in the database; **Open saved session** lists your sessions, where you can open, rename or delete them. Each person sees only their own (up to 50). Saving under an existing name asks before replacing it. Opening a session replaces what is in Output now. Only what Output already shows is kept: aggregated tables, never case IDs from **Drill down** (run the query again with Drill down on to get them). The chat is not part of a session; chats have their own save list. A session may be up to 20 MB (`SESSION_MAX_BYTES`).
