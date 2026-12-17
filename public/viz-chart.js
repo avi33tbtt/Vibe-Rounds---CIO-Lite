@@ -209,7 +209,8 @@
         Object.assign(layout, { xaxis: value, yaxis: Object.assign(category, { autorange: 'reversed' }), height: Math.max(220, 24 * names.length * Math.max(1, series.length) + 110) });
         layout.margin.b = 72;
       } else {
-        Object.assign(layout, { xaxis: Object.assign(category, { tickangle: -35 }), yaxis: value, height: 440 });
+        // a long line (months, weeks) labels only some of its positions
+        Object.assign(layout, { xaxis: Object.assign(category, { tickangle: -35 }, spec.type === 'line' && names.length > 24 ? { nticks: 12 } : {}), yaxis: value, height: 440 });
         layout.margin.b = 150;   // room for slanted names above the Vibe Rounds label
       }
       if (spec.type === 'bar') layout.barmode = spec.stacked ? 'stack' : 'group';

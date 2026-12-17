@@ -98,7 +98,6 @@ Read that section first; open [the blueprint](docs/VISUALIZATION_TEMPLATES_BLUEP
 **Core clinical charts**
 
 **Comparison and time**
-- [ ] V17 (S) H part 1: trends, nos. 104-111
 - [ ] V18 (S) H part 2: intervals and calendars, nos. 112-120
 
 **Relationships, pathways, population**
