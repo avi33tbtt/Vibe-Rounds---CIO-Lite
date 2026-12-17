@@ -12,7 +12,7 @@ const options = require('./tpl-options');
 const cohorts = require('./cohort-store');
 const { load: loadRanges } = require('./routes-ranges');
 
-const CATALOG = [...require('./viz-catalog-people')];
+const CATALOG = [...require('./viz-catalog-people'), ...require('./viz-catalog-diagnoses')];
 const analytics = new Map(T.DEFINITIONS.map(d => [d.id, d]));
 const byId = new Map(CATALOG.map(v => [v.id, V.resolve(v, analytics)]));
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
@@ -70,7 +70,7 @@ if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
   assert.strictEqual(byId.size, CATALOG.length, 'ids are unique');
   for (const r of byId.values()) {
-    const p = preview({ spec_version: '1.0', template_id: r.viz.id, template_version: r.viz.version, parameters: {} });
+    const p = preview({ spec_version: '1.0', template_id: r.viz.id, template_version: r.viz.version, parameters: r.base.example || {} });
     assert.ok(p.errors.length === 0 && p.sql && p.english, r.viz.id + ' ' + JSON.stringify(p.errors));
     assert.strictEqual(p.spec.template_id, r.viz.id);
     assert.ok(!('sql' in detail(r)) && card(r).question.length >= 0);

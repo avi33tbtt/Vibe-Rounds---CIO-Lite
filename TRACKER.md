@@ -96,7 +96,6 @@ Read that section first; open [the blueprint](docs/VISUALIZATION_TEMPLATES_BLUEP
 **Test data** (see PLAN.md "Synthetic data for testing the charts")
 
 **Core clinical charts**
-- [ ] V08 (S) B: diagnoses, nos. 13-24
 - [ ] V09 (S) C part 1: tests, nos. 25-34
 - [ ] V10 (S) C part 2: tests, nos. 35-44 (density, range, bullet, scatter, small multiples)
 - [ ] V11 (S) D: medications, nos. 45-56

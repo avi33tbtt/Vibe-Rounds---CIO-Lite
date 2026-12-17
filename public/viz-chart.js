@@ -48,6 +48,15 @@
       data = series.map((s, i) => ({ type: 'indicator', mode: 'number', value: s.values[0], title: { text: s.name.replace(/_/g, ' '), font: { size: 13 } },
         number: { font: { size: series.length > 1 ? 36 : 72 } }, ...(series.length > 1 ? { domain: { row: Math.floor(i / cols), column: i % cols } } : {}) }));
       Object.assign(layout, { height: 90 + 130 * rows, showlegend: false }, series.length > 1 ? { grid: { rows, columns: cols, pattern: 'independent' } } : {});
+    } else if (spec.type === 'kpibar') {
+      // the first row (the largest) as a headline number, every row as a bar under it
+      const names = unique(spec.labels);
+      data = [{ type: 'indicator', mode: 'number', value: series[0].values[0], number: { suffix: '%', font: { size: 36 } },
+        title: { text: names[0] || '', font: { size: 13 } }, domain: { x: [0, 1], y: [0.82, 1] } },
+      { type: 'bar', orientation: 'h', x: series[0].values, y: names, marker: { color: ACCENT }, hovertemplate: '%{y}: %{x}%<extra></extra>' }];
+      Object.assign(layout, { showlegend: false, height: 24 * names.length + 300, xaxis: { title: { text: safe(spec.valueTitle || '') }, gridcolor: '#e1e6e9' },
+        yaxis: { type: 'category', autorange: 'reversed', automargin: true, domain: [0, 0.7] } });
+      layout.margin.b = 92;
     } else if (spec.type === 'pyramid') {
       // the first series grows to the left; the axis and the hover text show counts without the minus sign
       const names = unique(spec.labels), top = Math.max(1, ...series.flatMap(s => s.values.map(v => v || 0)));
@@ -279,6 +288,7 @@
     assert.ok(!JSON.stringify(bar).includes('<a '));
     assert.deepStrictEqual(bar.data[0].marker.color, [ACCENT, NEGATIVE, ACCENT]);
     assert.throws(() => build(spec('nope')));
+    assert.strictEqual(build({ type: 'kpibar', labels: ['a', 'b'], series: [{ name: 'percent', values: [9, 4] }] }).data[0].value, 9);
     const pyramid = build({ type: 'pyramid', labels: ['0–9'], series: [{ name: 'male', values: [3] }, { name: 'female', values: [5] }] });
     assert.deepStrictEqual([pyramid.data[0].x, pyramid.data[1].x], [[-3], [5]]);
     assert.ok(pyramid.layout.xaxis.ticktext.every(t => !t.startsWith('-')));
