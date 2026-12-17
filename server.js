@@ -23,6 +23,7 @@ const insightsRoutes = require('./routes-insights');
 const nextStepsRoutes = require('./routes-next-steps');
 const fhirConnect = require('./fhir-connect');
 const researchRoutes = require('./routes-research');
+const contextRoutes = require('./routes-context');
 const enrichmentRoutes = require('./routes-enrichment');
 const rangeRoutes = require('./routes-ranges');
 const importRoutes = require('./routes-import');
@@ -63,6 +64,7 @@ sessionRoutes.register(app, pool);
 insightsRoutes.register(app);
 nextStepsRoutes.register(app, () => readPool, pool);
 researchRoutes.register(app, () => readPool, pool);
+contextRoutes.register(app, () => readPool, pool);
 
 app.use(express.static(path.join(__dirname, 'public')));
 
