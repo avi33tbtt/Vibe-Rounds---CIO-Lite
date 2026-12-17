@@ -54,6 +54,16 @@ On the **Analytics** tab, open **Analytics templates** to ask a ready-made quest
 
 Developers: each `tpl-*.js` and routes module has `node <file> --selftest`; `test-templates-hard.js` runs every template on hand-made hard data (set `TEST_DATABASE_URL` to an empty PostgreSQL database).
 
+## Research orchestrator (AI)
+
+On the **Analytics** tab, open **Research orchestrator**, enter how many steps to run (1-10) and press **Start research**. It uses the AI provider under **AI settings** and explores the active cohort. At each step the model picks one analysis (an analytics template where one fits, otherwise its own query), the server runs it on the read-only connection, and the model writes insights about the cohort and about groups of patients. Each step is added to **Output** as a run, with its insights under **Research insights**. When the steps are done, give another number and press **Run more steps**; type your own input at any time (it is used from the next step on). **Stop after this step** ends a run early; **New research** starts again.
+
+**Download insights (HTML)** saves the insights only (tick **Include case IDs** to add them), then offers the whole output (JSON) with tables and queries.
+
+**What the model gets:** the cohort name and size, concept names, codes and counts, the template list, aggregated result tables and your input. Never patient ids or records: patient insights name result rows, and the case IDs behind them are attached in your browser. Its own queries must aggregate and may not read names, addresses, identifiers, notes or the patient resource; columns holding a patient id are removed. These are safeguards for a prototype, so still use only synthetic or properly de-identified data.
+
+**Limits:** each step calls the model at least twice, so free models may hit rate limits (press the button again to retry). Insights are AI-written, descriptive and unadjusted: check them against the tables. A research is at most 50 steps, is kept only in the page (gone after a reload, not part of a saved session), and stops if the active cohort changes.
+
 ## Insights on all output (AI)
 
 In the **Output** section, **Insights on all output (AI)** sends the result tables of every run to the AI provider saved under **AI settings** and shows a short reading: overview, key findings, connections across runs, caveats and suggested next analyses. What is sent: run titles, the question a template answers, column names and at most 40 rows per table (14 columns, long text cut). Columns that look like patient identifiers or free text are removed on the server, case IDs from **Drill down** are never part of the output data, and the screen says what was sent. The reading is marked AI-generated, is descriptive and unadjusted, and is not shown again after a reload (it is not part of a saved session).

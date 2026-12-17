@@ -83,7 +83,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Research orchestrator (L, split; see PLAN.md "Research orchestrator")
-- [ ] R06 (S) End-to-end check on PostgreSQL and in a browser; README
 
 ## Later
 Deferred: "do next" skips these until asked.
