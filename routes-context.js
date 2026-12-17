@@ -27,7 +27,7 @@ const { buildScope } = require('./custom-views');
 const { verifyReadOnly } = require('./readonly');
 const { load: loadRanges } = require('./routes-ranges');
 
-const TRIES = 3, TOKENS = 8000, LIST_LIMIT = 200, MODEL_MS = 150000, JOB_KEEP_MS = 15 * 60000, MAX_JOBS = 20;
+const TRIES = 3, TOKENS = 12000, LIST_LIMIT = 200, MODEL_MS = 150000, JOB_KEEP_MS = 15 * 60000, MAX_JOBS = 20;
 const SNOMED = 'http://snomed.info/sct';
 // Coded findings recorded as observations: a coded value (valueCodeableConcept), else an observation whose own code is SNOMED CT
 const FINDINGS = `f AS (SELECT patient_id,
@@ -204,6 +204,9 @@ async function addStatus(db, { batchId, cohort, dx, reply, defs, preview }) {
     steps.forEach(x => x.reasons.forEach(r => s.add(s.status, r)));
     pathways.push({ ...p, steps, ...done(s) });
   }
+  // what can run comes first (the sort keeps the model's own order within each group)
+  const rank = x => RANK[x.status];
+  elements.sort((a, b) => rank(a) - rank(b)); pathways.sort((a, b) => rank(a) - rank(b));
   return { elements, pathways, dropped: reply.dropped };
 }
 

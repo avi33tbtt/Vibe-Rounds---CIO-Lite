@@ -24,7 +24,7 @@
 
   function buttons() {
     $('cxSuggest').disabled = busy || !$('cxDx').value;
-    $('cxResults').querySelectorAll('button').forEach(b => { b.disabled = busy; });
+    $('cxResults').querySelectorAll('button').forEach(b => { b.disabled = busy || b.dataset.locked === '1'; });
   }
 
   async function loadDiagnoses() {
@@ -60,6 +60,7 @@
     const b = el('button', runLabel, 'btn-small');
     b.type = 'button';
     b.addEventListener('click', run);
+    if (status === 'unavailable') { b.dataset.locked = '1'; b.disabled = true; b.title = 'Not in this data, so it cannot run'; }
     box.append(head);
     return { box, button: b };
   }
@@ -73,6 +74,8 @@
     reasons(box, e.reasons);
     if (LISTS[e.resource]) box.append(el('p', 'Running this lists the most common ' + LISTS[e.resource] + ' among these patients, not only this code.', 'an-muted'));
     if (e.resource === 'Condition') box.append(el('p', 'Running this counts, over all patients, who has both diagnoses.', 'an-muted'));
+    if (e.status === 'unavailable') box.append(el('p', 'Cannot run on this data.', 'an-muted'));
+    else if (e.status === 'partial') box.append(el('p', 'Runs what the data supports; see the reasons above.', 'an-muted'));
     box.append(button);
     return box;
   }
@@ -87,6 +90,8 @@
       if (s.status !== 'ready') li.append(el('div', STATUS[s.status] + ': ' + s.reasons.join(' '), 'an-muted'));
       ol.append(li);
     });
+    if (p.status === 'unavailable') box.append(el('p', 'Cannot run on this data.', 'an-muted'));
+    else if (p.status === 'partial') box.append(el('p', 'Steps that are not in the data are skipped and reported; the rest run.', 'an-muted'));
     box.append(ol, button);
     return box;
   }
@@ -94,6 +99,8 @@
   function draw(d) {
     const parts = [el('p', 'AI-suggested by ' + d.provider + ' ' + d.model + ', codes not verified against a terminology server. For ' +
       (d.diagnosis.display || d.diagnosis.code) + ' · ' + (d.diagnosis.typed ? 'typed term, not matched to your data: runs cover all patients' : plural(d.diagnosis.patients, 'patient')) + (d.cohort ? ' · cohort ' + d.cohort.name : '') + '.', 'an-muted')];
+    const all = [...d.elements, ...d.pathways], can = all.filter(x => x.status !== 'unavailable').length;
+    parts.push(el('p', plural(all.length, 'suggestion') + ': ' + can + ' can run on this data, ' + (all.length - can) + ' not in this data (shown, but cannot be run).', 'an-muted'));
     parts.push(el('h4', 'Elements'), ...(d.elements.length ? d.elements.map(elementCard) : [el('p', 'No usable element was suggested.', 'an-muted')]));
     parts.push(el('h4', 'Pathways'), ...(d.pathways.length ? d.pathways.map(pathwayCard) : [el('p', 'No usable pathway was suggested.', 'an-muted')]));
     if (d.droppedCount) {
