@@ -101,3 +101,6 @@ ev AS (SELECT DISTINCT patient_id, coalesce(j->>'id', j::text) AS k, date_trunc(
     mapping: line('month', 'percent', 'Percent abnormal')
   }), example: { measure: abnormal.example.measure, unit: abnormal.example.unit } }
 ];
+
+// shared with viz-catalog-intervals.js (nos. 112-120)
+module.exports.helpers = { CATEGORY, NOTE, inPop, WHO, months, top, events, coded, best, own, line, perMonthAndCode };

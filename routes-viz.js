@@ -12,7 +12,7 @@ const options = require('./tpl-options');
 const cohorts = require('./cohort-store');
 const { load: loadRanges } = require('./routes-ranges');
 
-const CATALOG = [...require('./viz-catalog-people'), ...require('./viz-catalog-diagnoses'), ...require('./viz-catalog-tests'), ...require('./viz-catalog-medications'), ...require('./viz-catalog-care'), ...require('./viz-catalog-patient'), ...require('./viz-catalog-patient-views'), ...require('./viz-catalog-comparison'), ...require('./viz-catalog-trends')];
+const CATALOG = [...require('./viz-catalog-people'), ...require('./viz-catalog-diagnoses'), ...require('./viz-catalog-tests'), ...require('./viz-catalog-medications'), ...require('./viz-catalog-care'), ...require('./viz-catalog-patient'), ...require('./viz-catalog-patient-views'), ...require('./viz-catalog-comparison'), ...require('./viz-catalog-trends'), ...require('./viz-catalog-intervals')];
 const analytics = new Map(T.DEFINITIONS.map(d => [d.id, d]));
 const byId = new Map(CATALOG.map(v => [v.id, V.resolve(v, analytics)]));
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
