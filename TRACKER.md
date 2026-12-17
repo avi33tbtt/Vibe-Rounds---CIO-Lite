@@ -69,7 +69,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 Read that section first; open the blueprint only for the part a task names. Every task ends with `node --check`, the module's `--selftest`, and for routes a run on PostgreSQL with synthetic data.
 
 **Options from the data**
-- [ ] T03c (S) Option lists: gender, encounter class, unit, severity, payer type, grouping fields, date range
 - [ ] T03d (S) UI controls: searchable concept picker, lists, numbers, date range and "last N months", group by, statistics; options reload when the population changes
 
 **First templates**

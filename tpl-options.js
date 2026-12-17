@@ -110,7 +110,65 @@ FROM ${def.view} WHERE ${where.join(' AND ')} GROUP BY 1, 2 ORDER BY 4 DESC, 2, 
     truncated: rows.length > n, limit: n, search };
 }
 
-module.exports = { capabilities, status, concepts, DOMAINS, CONCEPT_TYPES: Object.keys(CONCEPTS) };
+// Short fixed value lists: the expression and the scoped view are chosen here, never by the browser
+const VALUES = {
+  'gender-values': { view: 'p', expr: `coalesce(gender, 'unknown')` },
+  'encounter-types': { view: 'en', expr: 'btrim(cls)' },
+  'observation-units': { view: 'ob', expr: 'btrim(unit)' },
+  'allergy-severities': { view: 'al', expr: 'btrim(severity)' },
+  'payer-types': { view: 'cv', expr: 'btrim(payer_type_code)' }
+};
+const VALUE_LIMIT = 100;
+// -> { type, items: [{ value, patients }], truncated, limit }  (most patients first; blank values are left out)
+async function values(db, key, type, { limit } = {}, cohort) {
+  const def = Object.hasOwn(VALUES, type) ? VALUES[type] : null;
+  if (!def) throw bad('Unknown option type.');
+  const n = limit === undefined || limit === '' ? VALUE_LIMIT : Number(limit);
+  if (!Number.isInteger(n) || n < 1 || n > MAX_LIMIT) throw bad(`The limit must be a whole number from 1 to ${MAX_LIMIT}.`);
+  const scope = await buildScope(db, key, null, cohort);
+  const rows = (await db.query(`${scope.with}
+SELECT ${def.expr} AS value, count(DISTINCT patient_id)::int AS patients FROM ${def.view} WHERE ${def.expr} IS NOT NULL AND ${def.expr} <> '' GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT ${n + 1}`)).rows;
+  return { type, items: rows.slice(0, n).map(r => ({ value: r.value, patients: int(r.patients) })), truncated: rows.length > n, limit: n };
+}
+
+// What a template may group by. Offered only when the data can support it (same rules as status()).
+const GROUPING = [
+  { id: 'gender', label: 'Recorded gender', requires: ['patient'] },
+  { id: 'age_band', label: 'Age band', requires: [{ domain: 'patient', dates: true }] },
+  { id: 'encounter_type', label: 'Encounter type', requires: ['encounter'] },
+  { id: 'observation_unit', label: 'Test unit', requires: ['observation'] },
+  { id: 'allergy_severity', label: 'Allergy severity', requires: ['allergy'] },
+  { id: 'payer_type', label: 'Payer type', requires: ['coverage'] }
+];
+const CLINICAL_DATES = ['encounter', 'observation', 'diagnosis', 'procedure', 'immunization', 'medication'];
+
+// -> { type, items: [{ id, label, available, reasons }] }
+async function grouping(db, key, cohort) {
+  const caps = await capabilities(db, key, cohort);
+  return { type: 'available-grouping-fields', items: GROUPING.map(g => { const st = status(g, caps); return { id: g.id, label: g.label, available: st.status !== 'unavailable', reasons: st.reasons }; }) };
+}
+
+// The as-of date (latest clinical date, the anchor of "last N months") and the clinical date coverage per data type.
+// Birth dates and coverage / claim dates are not clinical and are left out of from / to.
+async function dateRange(db, key, cohort) {
+  const caps = await capabilities(db, key, cohort);
+  const scope = await buildScope(db, key, null, cohort);
+  const list = CLINICAL_DATES.map(d => ({ domain: d, label: caps.domains[d].label, dated: caps.domains[d].dated, records: caps.domains[d].records, from: caps.domains[d].from, to: caps.domains[d].to })).filter(x => x.dated > 0);
+  const from = list.map(x => x.from).sort()[0] || null, to = list.map(x => x.to).sort().reverse()[0] || null;
+  return { type: 'available-date-range', asOf: scope.asOf, from, to, domains: list };
+}
+
+// One entry for every option type
+async function list(db, key, type, opts, cohort) {
+  if (Object.hasOwn(CONCEPTS, type)) return concepts(db, key, type, opts, cohort);
+  if (Object.hasOwn(VALUES, type)) return values(db, key, type, opts, cohort);
+  if (type === 'available-grouping-fields') return grouping(db, key, cohort);
+  if (type === 'available-date-range') return dateRange(db, key, cohort);
+  throw bad('Unknown option type.');
+}
+const OPTION_TYPES = () => [...Object.keys(CONCEPTS), ...Object.keys(VALUES), 'available-grouping-fields', 'available-date-range'];
+
+module.exports = { capabilities, status, concepts, values, grouping, dateRange, list, DOMAINS, OPTION_TYPES, CONCEPT_TYPES: Object.keys(CONCEPTS) };
 
 module.exports.selftest = async () => {
   const assert = require('assert');
@@ -158,6 +216,29 @@ module.exports.selftest = async () => {
   for (const bad of ['__proto__', 'dx', 'sql', undefined]) await assert.rejects(() => concepts(cdb, '', bad, {}, null), e => e.status === 400);
   for (const limit of ['0', '201', '1.5', 'x']) await assert.rejects(() => concepts(cdb, '', 'diagnosis-concepts', { limit }, null), e => e.status === 400);
   await assert.rejects(() => concepts(cdb, '', 'diagnosis-concepts', { q: 'x'.repeat(101) }, null), e => e.status === 400);
+  // short lists, grouping fields, date range
+  const vdb = { query: async (sql, v) => {
+    seen.push({ sql, v });
+    if (/information_schema/.test(sql)) return { rows: tables.map(t => ({ table_name: t })) };
+    if (/max\(effective_date\)/.test(sql)) return { rows: [{ d: '2024-03-09', n: '4' }] };
+    if (/count\(\*\) AS records/.test(sql)) return { rows: rowsFor(sql) };
+    return { rows: [{ value: 'female', patients: '5' }, { value: 'male', patients: '3' }, { value: 'other', patients: '1' }] };
+  } };
+  const g = await values(vdb, 'group:a', 'gender-values', { limit: 2 }, null);
+  assert.deepStrictEqual(g.items, [{ value: 'female', patients: 5 }, { value: 'male', patients: 3 }]); assert.ok(g.truncated);
+  assert.ok(/FROM p WHERE coalesce\(gender, 'unknown'\) IS NOT NULL/.test(seen[seen.length - 1].sql));
+  for (const [t, v] of [['encounter-types', 'en'], ['observation-units', 'ob'], ['allergy-severities', 'al'], ['payer-types', 'cv']]) {
+    await values(vdb, '', t, {}, null); assert.ok(new RegExp(`FROM ${v} WHERE`).test(seen[seen.length - 1].sql), t);
+  }
+  await assert.rejects(() => values(vdb, '', 'diagnosis-concepts', {}, null), e => e.status === 400);
+  const gf = await grouping(vdb, 'group:a', null);
+  const by = Object.fromEntries(gf.items.map(i => [i.id, i]));
+  assert.ok(by.gender.available && by.age_band.available && !by.encounter_type.available && /encounters/i.test(by.encounter_type.reasons[0]));
+  const dr = await dateRange(vdb, 'group:a', null);
+  assert.deepStrictEqual([dr.asOf, dr.from, dr.to, dr.domains.map(d => d.domain)], ['2024-03-09', '2020-01-05', '2024-03-09', ['observation']]);
+  assert.strictEqual((await list(vdb, 'group:a', 'available-date-range', {}, null)).type, 'available-date-range');
+  await assert.rejects(() => list(vdb, '', 'nonsense', {}, null), e => e.status === 400);
+  assert.ok(OPTION_TYPES().length === 12);
   console.log('tpl-options.js self-test: all checks passed');
 };
 if (require.main === module && process.argv.includes('--selftest')) module.exports.selftest();

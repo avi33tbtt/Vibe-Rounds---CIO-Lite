@@ -5,8 +5,11 @@
 //   GET  /api/templates?batchId= -> { templates: [{ id, version, title, category, description, status, reasons }] }
 //        status: ready | partial | unavailable for the chosen population (tpl-options.js)
 //   GET  /api/templates/options?type=&batchId=&q=&limit= -> { type, items: [{ system, code, display, patients }], truncated, limit, search }
-//        type: diagnosis-concepts, observation-concepts, medication-concepts, procedure-concepts, immunization-concepts.
-//        q is a search in the code and the name; limit 1-200 (default 50). The active cohort limits the counts.
+//        type: diagnosis-concepts, observation-concepts, medication-concepts, procedure-concepts, immunization-concepts (as above);
+//        gender-values, encounter-types, observation-units, allergy-severities, payer-types -> items: [{ value, patients }];
+//        available-grouping-fields -> items: [{ id, label, available, reasons }];
+//        available-date-range -> { asOf, from, to, domains: [{ domain, label, dated, records, from, to }] }.
+//        q is a search in the code and the name (concepts only); limit 1-200 (default 50 concepts, 100 values). The active cohort limits the counts.
 //   GET  /api/templates/capabilities?batchId= -> { capabilities: { population, batches, domains } }
 //   GET  /api/templates/:id      -> { template: { ..., unit, grain, population, params } }
 //   POST /api/templates/preview  { spec } -> { english, sql, values, mode, drilldown, spec, spec_hash, warnings, errors }
@@ -106,7 +109,7 @@ function register(app, getPool) {
   route('get', '/api/templates', 'Listing templates', async req => ({ templates: await catalog(getPool, String(req.query.batchId || ''), await cohorts.active()) }));
   // before /:id, which would take "capabilities" for a template id
   route('get', '/api/templates/capabilities', 'Reading the data capabilities', async req => ({ capabilities: await readOnly(getPool, async db => options.capabilities(db, String(req.query.batchId || ''), await cohorts.active())) }));
-  route('get', '/api/templates/options', 'Reading the option list', req => readOnly(getPool, async db => options.concepts(db, String(req.query.batchId || ''), req.query.type, { q: req.query.q, limit: req.query.limit })));
+  route('get', '/api/templates/options', 'Reading the option list', req => readOnly(getPool, async db => options.list(db, String(req.query.batchId || ''), req.query.type, { q: req.query.q, limit: req.query.limit }, await cohorts.active())));
   route('get', '/api/templates/:id', 'Reading a template', req => ({ template: detail(find(req.params.id)) }));
   route('post', '/api/templates/preview', 'Template preview', async req => preview(req.body && req.body.spec, await cohorts.active()));
   route('post', '/api/templates/run', 'Running the template', async req => run(getPool, req.body, await cohorts.active()));
