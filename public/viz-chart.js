@@ -40,7 +40,7 @@
   function build(spec) {
     const series = (spec.series || []).map(s => ({ name: safe(s.name), values: s.values }));
     const layout = { font: { family: '"IBM Plex Sans", system-ui, sans-serif', size: 12, color: '#18232b' }, paper_bgcolor: '#ffffff', plot_bgcolor: '#ffffff',
-      margin: { l: 56, r: 24, t: 36, b: 56 }, height: 360, showlegend: series.length > 1, legend: { orientation: 'h', x: 0, y: 1, yanchor: 'bottom', traceorder: 'normal' }, colorway: COLORS };
+      margin: { l: 56, r: 24, t: 36, b: 56 }, height: 360, showlegend: series.length > 1 || !!spec.stacked, legend: { orientation: 'h', x: 0, y: 1, yanchor: 'bottom', traceorder: 'normal' }, colorway: COLORS };
     let data;
     if (spec.type === 'kpi') {
       // one card per series, three to a row
@@ -77,7 +77,7 @@
       data = series.map((s, i) => {
         const color = series.length > 1 ? COLORS[i % COLORS.length] : ACCENT;
         const t = { name: s.name, customdata: full, hovertemplate: '%{customdata}: %{' + (flat ? 'x' : 'y') + '}<extra>' + (series.length > 1 ? s.name : '') + '</extra>' };
-        if (spec.type === 'line') return Object.assign(t, { type: 'scatter', mode: 'lines+markers', x: names, y: s.values, line: { width: 2, color }, marker: { size: 8, color } });
+        if (spec.type === 'line') return Object.assign(t, { type: 'scatter', mode: 'lines+markers', connectgaps: true, x: names, y: s.values, line: { width: 2, color }, marker: { size: 8, color } });
         const marker = { color: series.length > 1 ? color : s.values.map(v => (v < 0 ? NEGATIVE : ACCENT)) };
         return Object.assign(t, { type: 'bar', orientation: flat ? 'h' : 'v', x: flat ? s.values : names, y: flat ? names : s.values, marker });
       });
