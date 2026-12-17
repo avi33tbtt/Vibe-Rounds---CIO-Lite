@@ -53,6 +53,8 @@ pDx('qd1', 'q1', 'R', '2025-01-01'); pDx('qd2', 'q1', 'R', '2025-06-01'); pDx('q
 const med = (id, p, c, when) => pAdd({ resourceType: 'MedicationRequest', id, status: 'active', intent: 'order', subject: subject(p), medicationCodeableConcept: code('http://www.nlm.nih.gov/research/umls/rxnorm', c), authoredOn: when });
 med('qm1', 'q1', '111', '2025-01-11'); med('qm2', 'q1', '222', '2025-05-01'); med('qm3', 'q2', '111', '2024-01-01'); med('qm4', 'q1', '111', '2025-03-01');
 for (const [id, date] of [['qe1', '2025-01-05'], ['qe2', '2025-02-05']]) pAdd({ resourceType: 'Encounter', id, status: 'finished', class: { code: 'AMB' }, subject: subject('q1'), period: { start: date } });
+pAdd({ resourceType: 'Encounter', id: 'qe3', status: 'finished', class: { code: 'IMP' }, subject: subject('q2'), period: { start: '2025-03-01', end: '2025-03-04' } });
+for (const [id, date] of [['qp1', '2025-01-05'], ['qp2', '2025-01-20']]) pAdd({ resourceType: 'Procedure', id, status: 'completed', subject: subject('q1'), code: code(SNOMED, 'proc'), performedDateTime: date });
 for (const [id, p, value, date] of [['qo1', 'q1', 10, '2025-01-01'], ['qo2', 'q1', 14, '2025-03-01'], ['qo3', 'q2', 20, '2025-01-01'], ['qo4', 'q2', 18, '2025-03-01']])
   pAdd({ resourceType: 'Observation', id, status: 'final', subject: subject(p), code: code(LOINC, 'pat'), valueQuantity: { value, unit: 'u' }, effectiveDateTime: date });
 const PATBUNDLE = { resourceType: 'Bundle', type: 'collection', entry: PAT };
@@ -175,12 +177,12 @@ async function checks() {
   const counts = rows => rows.map(r => [r.number_recorded, r.patients]);
   assert.deepStrictEqual(counts(await pat('diagnoses-per-patient')), [[0, 1], [1, 1], [2, 1]]);
   assert.deepStrictEqual(counts(await pat('medications-per-patient')), [[0, 1], [1, 1], [2, 1]]);
-  assert.deepStrictEqual(counts(await pat('encounters-per-patient')), [[0, 2], [2, 1]]);
+  assert.deepStrictEqual(counts(await pat('encounters-per-patient')), [[0, 1], [1, 1], [2, 1]]);
   const R = diag(SNOMED, 'R'), m111 = { domain: 'medication', system: 'http://www.nlm.nih.gov/research/umls/rxnorm', code: '111' };
   const ag = (await pat('diagnosis-by-age-gender', { diagnosis: R }))[0];
   assert.deepStrictEqual([ag.with_diagnosis, ag.patients, Number(ag.percent)], [2, 3, 66.7]);
   assert.deepStrictEqual((await pat('new-diagnosis-trend', { diagnosis: R })).map(r => [r.period, r.patients]), [['2025-01', 1], ['2025-02', 1]]);
-  assert.deepStrictEqual((await pat('encounter-trend')).map(r => [r.period, r.encounters]), [['2025-01', 1], ['2025-02', 1]]);
+  assert.deepStrictEqual((await pat('encounter-trend')).map(r => [r.period, r.encounters]), [['2025-01', 1], ['2025-02', 1], ['2025-03', 1]]);
   const st = (await pat('test-percentiles', { measure: test(LOINC, 'pat'), unit: 'u' }))[0];
   assert.deepStrictEqual([st.tests, Number(st.lowest), Number(st.median), Number(st.highest)], [4, 10, 16, 20]);
   assert.deepStrictEqual((await pat('test-first-last-change', { measure: test(LOINC, 'pat'), unit: 'u' })).map(r => [r.direction, r.patients, Number(r.mean_change)]), [['higher', 1, 4], ['lower', 1, -2]]);
@@ -193,6 +195,13 @@ async function checks() {
   assert.deepStrictEqual((await pat('diagnosis-pairs')).map(r => [r.code_a, r.code_b, r.patients]), [['R', 'S', 1]]);
   assert.deepStrictEqual(await pat('diagnosis-triples'), []);
   assert.deepStrictEqual((await pat('diagnosis-order', { diagnosis_a: diag(SNOMED, 'R'), diagnosis_b: diag(SNOMED, 'S') })).map(r => [r.first_recorded, r.patients]), [['same day', 1]]);
+  const los = (await pat('length-of-stay')).find(r => r.type === 'IMP');
+  assert.deepStrictEqual([los.encounters, Number(los.mean_days), los.longest_days], [1, 3, 3]);
+  const again = async days => (await pat('repeat-visit', { days })).map(r => [r.outcome, r.patients]);
+  assert.deepStrictEqual(await again(30), [['no repeat visit', 2]]);
+  assert.deepStrictEqual(await again(31), [['no repeat visit', 1], ['repeat visit', 1]]);
+  assert.deepStrictEqual((await pat('procedure-trend')).map(r => [r.period, r.records]), [['2025-01', 2]]);
+  assert.deepStrictEqual((await pat('tests-by-encounter-type')).map(r => [r.type, r.results, r.patients]), [['IMP', 1, 1], ['no encounter on that date', 3, 2]]);
   const count = await run('patient-count');
   assert.strictEqual(count.rows[0].patients, MANY);
   assert.strictEqual(count.drilldown.rows[0].ids.length, count.drilldown.cap);
