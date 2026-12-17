@@ -275,8 +275,11 @@
     <details class="card" id="tpPanel">
       <summary>Analytics templates</summary>
       <p class="an-muted">Ready-made questions on the chosen population (or the active cohort). Set the values and check the question and its SQL before you run it. No AI model is used.</p>
-      <div class="form-grid"><label>Template<select id="tpPick"><option value="">Select a template…</option></select></label></div>
-      <p id="tpAbout" class="an-muted"></p>
+      <input type="search" id="tpSearch" class="tp-search" placeholder="Search by name, question, test or category…" aria-label="Search templates">
+      <div id="tpCats" class="btn-row" role="group" aria-label="Category"></div>
+      <p id="tpCount" class="an-muted" role="status"></p>
+      <div id="tpList" class="tp-list"></div>
+      <section id="tpAbout" class="tp-about" aria-live="polite" hidden></section>
       <div id="tpControls" class="form-grid"></div>
       <div id="tpPreview" hidden>
         <p><strong id="tpEnglish"></strong></p>

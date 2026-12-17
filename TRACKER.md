@@ -71,7 +71,6 @@ Read that section first; open the blueprint only for the part a task names. Ever
 **Options from the data**
 
 **First templates**
-- [ ] T04e (S) UI: library search, categories, status badges, purpose and limitations before configuring
 
 **Saving your own**
 - [ ] T05a (S) `analytics_templates` table (private: `readonly.js`, `sql-guard.js`, start-up before the lock); `/api/my-templates`, owner only, version on change

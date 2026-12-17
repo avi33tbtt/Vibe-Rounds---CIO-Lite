@@ -43,7 +43,7 @@ const NUMBER_NOTES = ['Results without a number are left out. Every result count
 
 module.exports = [
   {
-    id: 'test-frequency', version: 1, title: 'Most common tests', category: 'Tests',
+    id: 'test-frequency', version: 1, limitations: ['Records without a test code are left out. A frequent test says nothing about whether its results were normal.'], title: 'Most common tests', category: 'Tests',
     description: 'The tests recorded most often: code system, code, name, number of patients, number of results and the share of the population with the test.',
     unit: 'patients', denominator: 'Percentages are of all the patients in the population, with or without the test.', grain: 'group',
     requires: ['patient', 'observation'],

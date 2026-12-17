@@ -2,7 +2,7 @@
 // Analytics templates: the catalog and the preview. The browser sends a specification, never SQL; the English question and
 // the SQL are both made from it here. Preview runs nothing.
 //
-//   GET  /api/templates?batchId= -> { templates: [{ id, version, title, category, description, status, reasons }] }
+//   GET  /api/templates?batchId= -> { templates: [{ id, version, title, category, description, needs, question, limitations, status, reasons }] }
 //        status: ready | partial | unavailable for the chosen population (tpl-options.js)
 //   GET  /api/templates/options?type=&batchId=&q=&limit= -> { type, items: [{ system, code, display, patients }], truncated, limit, search }
 //        type: diagnosis-concepts, observation-concepts, medication-concepts, procedure-concepts, immunization-concepts (as above);
@@ -35,8 +35,12 @@ const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 const summary = d => ({ id: d.id, version: d.version, title: d.title, category: d.category, description: d.description });
+// for the library: what the template needs, and its question filled in with example values
+const needs = d => (d.requires || ['patient']).map(r => options.DOMAINS[r.domain || r].label + (r.dates ? ' with dates' : ''));
+const question = d => { const t = preview({ spec_version: '1.0', template_id: d.id, template_version: d.version, parameters: d.example || {} }).english; return t ? t.slice(0, t.indexOf('?') + 1) : ''; };
+const card = d => ({ ...summary(d), needs: needs(d), question: question(d), limitations: [...(d.limitations || []), ...(d.notes || []), ...(d.denominator ? [d.denominator] : [])] });
 // Only data goes out: never the sql function
-const detail = d => ({ ...summary(d), unit: d.unit, grain: d.grain, population: d.population || ['all'], params: d.params });
+const detail = d => ({ ...card(d), unit: d.unit, grain: d.grain, population: d.population || ['all'], params: d.params });
 
 function find(id) {
   const d = byId.get(String(id));
@@ -94,7 +98,7 @@ async function catalog(getPool, batchId, cohort) {
   let caps = null, why = null;
   try { caps = await readOnly(getPool, db => options.capabilities(db, batchId, cohort)); }
   catch (e) { if (!e.status) throw e; why = e.message; }
-  return DEFINITIONS.map(d => ({ ...summary(d), ...(caps ? options.status(d, caps) : { status: 'unavailable', reasons: [why] }) }));
+  return DEFINITIONS.map(d => ({ ...card(d), ...(caps ? options.status(d, caps) : { status: 'unavailable', reasons: [why] }) }));
 }
 
 function register(app, getPool) {
@@ -166,6 +170,8 @@ module.exports.selftest = () => {
   const tr = ab('test-trend', { measure: { domain: 'observation', system: null, code: '1' }, unit: '%', interval: 'quarter', period: { kind: 'absolute', from: '2025-01-01', to: '2025-12-31' } });
   assert.deepStrictEqual(tr.values, ['1', null, '%', '2025-01-01', '2025-12-31', 'YYYY-"Q"Q']);
   assert.ok(tr.mode === 'v4' && tr.drilldown && /for each quarter .*between 1 Jan 2025 and 31 Dec 2025/.test(tr.english), tr.english);
+  // the library: every template says what it needs, asks an example question and states its limitations
+  for (const d of DEFINITIONS) { const c = card(d); assert.ok(c.needs.length && c.question.endsWith('?') && c.limitations.length && !('sql' in c), d.id); }
   console.log('routes-templates.js self-test: all checks passed');
 };
 if (require.main === module && process.argv.includes('--selftest')) module.exports.selftest();

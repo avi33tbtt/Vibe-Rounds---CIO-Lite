@@ -147,3 +147,17 @@ button.pe-id{border:0;background:none;padding:0;font-weight:600;color:var(--acce
 .tp-result:hover,.tp-chip:hover{background:rgba(127,127,127,.12)}
 .tp-values{grid-column:1/-1}
 
+/* template library */
+.tp-search{display:block;width:100%;box-sizing:border-box;font:inherit;background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--r-sm);padding:7px 10px}
+.tp-cat[aria-pressed=true]{background:var(--accent-l);border-color:var(--accent)}
+.tp-list{max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:var(--r-md)}
+button.tp-item{display:flex;flex-direction:column;gap:3px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;font-weight:400}
+button.tp-item[aria-pressed=true]{background:var(--accent-l);box-shadow:inset 3px 0 0 var(--accent)}
+.tp-item-head{display:flex;justify-content:space-between;gap:8px}
+.tp-badge{font-size:12px;font-weight:500;white-space:nowrap;padding:1px 8px;border-radius:10px;border:1px solid var(--line-strong)}
+.tp-badge.ready{color:var(--accent);border-color:var(--accent)}
+.tp-badge.partial{color:#8a5a00;border-color:#8a5a00}
+.tp-badge.unavailable{color:var(--muted);border-style:dashed}
+.tp-about{margin:14px 0;font-size:13.5px}
+.tp-about ul{margin:4px 0;padding-left:20px}
+.tp-why{color:var(--danger)}

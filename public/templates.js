@@ -14,6 +14,8 @@
   const FALLBACK = { gender: ['female', 'male', 'other', 'unknown'] };   // used only when the list cannot be loaded
   const CONCEPT_LIMIT = 20;
   let template = null, picked = 0, latest = 0, refreshed = 0, timer = null, running = false, ready = false;
+  const BADGES = { ready: 'Ready', partial: 'Partial data', unavailable: 'Not available' };
+  let catalogue = [], category = '', chosenId = '', built = false, saved = {}, loads = 0;
   let lists = {}, range = null, getters = {}, dropped = '', dependents = {}, afterBuild = [];
 
   async function api(url, body) {
@@ -250,7 +252,7 @@
 
   async function preview() {
     clearTimeout(timer);
-    if (!template) return;
+    if (!template || !built) return;
     const mine = ++latest;
     setReady(false);
     // a number box holding text reads as empty: it must not be dropped silently
@@ -271,33 +273,86 @@
   }
   const later = () => { latest++; dropped = ''; setReady(false); clearTimeout(timer); timer = setTimeout(preview, 300); };
 
+  // ---- the library: search, categories, status badges; purpose and limitations before the controls ----
+  const badge = t => el('span', BADGES[t.status] || t.status, 'tp-badge ' + t.status);
+  const entry = id => catalogue.find(t => t.id === id);
+
+  function drawLibrary() {
+    const words = $('tpSearch').value.toLowerCase().split(/\s+/).filter(Boolean);
+    const found = catalogue.filter(t => {
+      const text = [t.title, t.category, t.description, t.question, ...t.needs].join(' ').toLowerCase();
+      return (!category || t.category === category) && words.every(w => text.includes(w));
+    });
+    $('tpCats').replaceChildren(...['', ...new Set(catalogue.map(t => t.category))].map(c => {
+      const b = el('button', c || 'All', 'tp-cat');
+      b.type = 'button'; b.setAttribute('aria-pressed', String(c === category));
+      b.addEventListener('click', () => { category = c; drawLibrary(); $('tpCats').querySelector('[aria-pressed=true]').focus(); });
+      return b;
+    }));
+    $('tpCount').textContent = found.length ? found.length + ' of ' + catalogue.length + ' templates' : 'No template matches. Try another word or choose All.';
+    $('tpList').replaceChildren(...found.map(t => {
+      const b = el('button', undefined, 'tp-item'), head = el('span', undefined, 'tp-item-head');
+      b.type = 'button'; b.dataset.id = t.id; b.setAttribute('aria-pressed', String(t.id === chosenId));
+      head.append(el('strong', t.title), badge(t));
+      b.append(head, el('span', t.question), el('span', t.category + '. Needs: ' + t.needs.join(', ') + '.', 'an-muted'));
+      b.addEventListener('click', () => pick(t.id));
+      return b;
+    }));
+  }
+
+  function drawAbout() {
+    const t = entry(chosenId), box = $('tpAbout');
+    box.hidden = !t;
+    if (!t) return box.replaceChildren();
+    const head = el('h3', t.title + ' '), limits = el('ul');
+    head.append(badge(t));
+    limits.append(...t.limitations.map(x => el('li', x)));
+    box.replaceChildren(head, el('p', t.description), ...(t.reasons.length ? [el('p', t.reasons.join(' '), 'tp-why')] : []), el('strong', 'Limitations'), limits);
+  }
+
+  // controls are built only for a template this population can run
+  async function configure() {
+    const mine = ++refreshed, mineTemplate = template, t = entry(chosenId);
+    latest++; setReady(false); dropped = '';
+    if (built) saved = parameters();
+    if (!mineTemplate || !t) return;
+    if (t.status === 'unavailable') { built = false; $('tpControls').replaceChildren(); clearPreview(); return say('info', 'Choose another population or template to run one.'); }
+    await loadLists();
+    if (mine !== refreshed || template !== mineTemplate) return;
+    build(saved); built = true;
+    preview();
+  }
+
   async function pick(id) {
     const mine = ++picked;
-    refreshed++; latest++; template = null; dropped = ''; setReady(false); clearPreview(); $('tpControls').replaceChildren(); $('tpAbout').textContent = ''; say('', '');
-    if (!id) return;
+    chosenId = id; refreshed++; latest++; template = null; built = false; saved = {}; dropped = ''; setReady(false); clearPreview(); $('tpControls').replaceChildren(); say('', '');
+    drawLibrary(); drawAbout();
+    const again = $('tpList').querySelector('[data-id="' + id + '"]');
+    if (again) again.focus();
     try {
       const d = await api('/api/templates/' + encodeURIComponent(id));
       if (mine !== picked) return;
       template = d.template;
-      $('tpAbout').textContent = template.description + ' Counted in ' + template.unit + '.';
-      await loadLists();
-      if (mine !== picked) return;
-      build({});
-      preview();
+      await configure();
     } catch (e) { if (mine === picked) say('error', e.message); }
   }
 
-  // the population, or the active cohort, changed: the lists are of that population, so load them again and keep the choices
+  // status depends on the population (and the active cohort)
+  async function loadCatalogue() {
+    const mine = ++loads;
+    try {
+      const d = await api('/api/templates?batchId=' + encodeURIComponent($('cqBatch').value || ''));
+      if (mine !== loads) return false;
+      catalogue = d.templates;
+      drawLibrary(); drawAbout();
+      return true;
+    } catch (e) { if (mine === loads) say('error', 'Templates unavailable: ' + e.message); return false; }
+  }
+
+  // the population, or the active cohort, changed: reload statuses and lists, keep the choices
   async function refresh() {
-    if (!template) return;
-    const mine = ++refreshed, mineTemplate = template;
     latest++; setReady(false);
-    const keep = parameters();
-    dropped = '';
-    await loadLists();
-    if (mine !== refreshed || template !== mineTemplate) return;
-    build(keep);
-    preview();
+    if (await loadCatalogue()) await configure();
   }
 
   async function run() {
@@ -313,20 +368,7 @@
     running = false; setReady(ready);
   }
 
-  async function load() {
-    try {
-      const d = await api('/api/templates');
-      const groups = new Map();
-      d.templates.forEach(t => {
-        if (!groups.has(t.category)) { const g = el('optgroup'); g.label = t.category; groups.set(t.category, g); }
-        groups.get(t.category).append(new Option(t.title, t.id));
-      });
-      $('tpPick').replaceChildren(new Option('Select a template…', ''), ...groups.values());
-      pick($('tpPick').value);
-    } catch (e) { say('error', 'Templates unavailable: ' + e.message); }
-  }
-
-  $('tpPick').addEventListener('change', e => pick(e.target.value));
+  $('tpSearch').addEventListener('input', drawLibrary);
   // typing in a concept search box is not a change to the question
   $('tpControls').addEventListener('input', e => { if (!(e.target.dataset && e.target.dataset.search)) later(); });
   $('tpControls').addEventListener('change', e => { if (e.target.tagName === 'SELECT') later(); });
@@ -334,5 +376,5 @@
   document.addEventListener('population-changed', refresh);
   $('cqBatch').addEventListener('change', refresh);
   setReady(false);
-  load();
+  loadCatalogue();
 })();

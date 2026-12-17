@@ -15,14 +15,14 @@ const band = n => `CASE WHEN age IS NULL THEN 'unknown' ELSE (age / ${n} * ${n})
 
 module.exports = [
   {
-    id: 'patient-count', version: 1, title: 'Patient count', category: 'Population',
+    id: 'patient-count', version: 1, limitations: ['Counts patients in the imported data only.'], title: 'Patient count', category: 'Population',
     description: 'How many patients are in the chosen population, optionally limited by recorded gender and age.',
     unit: 'patients', grain: 'patient', requires: ['patient'], params: filters(),
     english: 'How many {population} are there[, recorded as {gender}][, {age}]?',
     sql: () => 'SELECT count(DISTINCT patient_id)::int AS patients FROM pop'
   },
   {
-    id: 'gender-distribution', version: 1, title: 'Patients by gender', category: 'Demographics',
+    id: 'gender-distribution', version: 1, limitations: ['Gender is as recorded in the data; missing is shown as unknown.'], title: 'Patients by gender', category: 'Demographics',
     description: 'The number and share of patients for each recorded gender.',
     unit: 'patients', denominator: 'Percentages are of all the patients counted.', grain: 'group', requires: ['patient'], params: filters(),
     english: 'What is the gender distribution of {population}[, recorded as {gender}][, {age}]?',
@@ -31,7 +31,7 @@ module.exports = [
 FROM pop GROUP BY 1 ORDER BY 2 DESC, 1`
   },
   {
-    id: 'age-distribution', version: 1, title: 'Age distribution', category: 'Demographics',
+    id: 'age-distribution', version: 1, limitations: ['Age is at the latest clinical date in the data, not today.'], title: 'Age distribution', category: 'Demographics',
     description: 'The number and share of patients in each age band, by whole years of age at the latest date in the data. Patients with no birth date are shown as unknown.',
     unit: 'patients', denominator: 'Percentages are of all the patients counted, including those with no birth date.', grain: 'group',
     requires: [{ domain: 'patient', dates: true }],
@@ -42,7 +42,7 @@ FROM pop GROUP BY 1 ORDER BY 2 DESC, 1`
 FROM pop GROUP BY 1 ORDER BY min(age) NULLS LAST`; }
   },
   {
-    id: 'age-band-by-gender', version: 1, title: 'Patients by age band and gender', category: 'Demographics',
+    id: 'age-band-by-gender', version: 1, limitations: ['Age is at the latest clinical date in the data, not today.'], title: 'Patients by age band and gender', category: 'Demographics',
     description: 'The number of patients in each age band for each recorded gender. Patients with no birth date are shown as unknown.',
     unit: 'patients', grain: 'group', requires: [{ domain: 'patient', dates: true }],
     params: { ...filters(), band_size: bandParam() },

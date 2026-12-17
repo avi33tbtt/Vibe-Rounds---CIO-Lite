@@ -18,7 +18,7 @@ const sample = (code, display) => ({ domain: 'diagnosis', system: 'http://snomed
 
 module.exports = [
   {
-    id: 'diagnosis-frequency', version: 1, title: 'Most common diagnoses', category: 'Diagnoses',
+    id: 'diagnosis-frequency', version: 1, limitations: ['Recorded diagnoses at any time, by source code. Records without a code are left out, and the same condition under two code systems is listed twice.'], title: 'Most common diagnoses', category: 'Diagnoses',
     description: 'The diagnoses recorded for the most patients: code system, code, name, number of patients and their share of the population.',
     unit: 'patients', denominator: 'Percentages are of all the patients in the population, with or without the diagnosis.', grain: 'group',
     requires: ['patient', 'diagnosis'],
@@ -30,7 +30,7 @@ FROM dx WHERE code IS NOT NULL AND ${inPop}
 GROUP BY 1, 2 ORDER BY 4 DESC, 2, 1 LIMIT ${t.bind(t.param('top'))}::int`
   },
   {
-    id: 'patients-with-diagnosis', version: 1, title: 'Patients with a diagnosis', category: 'Diagnoses',
+    id: 'patients-with-diagnosis', version: 1, limitations: ['Matches the chosen code and code system only, at any time. Related codes are not included.'], title: 'Patients with a diagnosis', category: 'Diagnoses',
     description: 'How many patients have a recorded diagnosis of the one you choose, and their share of the population. A diagnosis that is not recorded is not counted as absent.',
     unit: 'patients', denominator: 'The percentage is of all the patients in the population.', grain: 'patient',
     requires: ['patient', 'diagnosis'],
@@ -41,7 +41,7 @@ GROUP BY 1, 2 ORDER BY 4 DESC, 2, 1 LIMIT ${t.bind(t.param('top'))}::int`
 FROM dx WHERE ${is(t, 'diagnosis')} AND ${inPop}`
   },
   {
-    id: 'patients-with-two-diagnoses', version: 1, title: 'Patients with two diagnoses', category: 'Diagnoses',
+    id: 'patients-with-two-diagnoses', version: 1, limitations: ['Matches the chosen codes only. Having both at any time does not mean at the same time, or that one led to the other.'], title: 'Patients with two diagnoses', category: 'Diagnoses',
     description: 'How many patients have a recorded diagnosis of both of the two you choose (at any time), and their share of the population.',
     unit: 'patients', denominator: 'The percentage is of all the patients in the population.', grain: 'patient',
     requires: ['patient', 'diagnosis'],
