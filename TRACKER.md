@@ -83,7 +83,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 ### Research orchestrator (L, split; see PLAN.md "Research orchestrator")
-- [ ] R05 (S) Download insights as HTML report, then suggest the whole output
 - [ ] R06 (S) End-to-end check on PostgreSQL and in a browser; README
 
 ## Later
