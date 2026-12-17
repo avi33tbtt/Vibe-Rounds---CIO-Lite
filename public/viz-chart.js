@@ -126,11 +126,30 @@
       Object.assign(layout, { showlegend: false, height: 440, xaxis: { type: 'category', tickangle: -35 }, yaxis: { title: { text: safe(spec.valueTitle || '') }, automargin: true, gridcolor: '#e1e6e9' } });
       layout.margin.b = 150;
     } else if (spec.type === 'radar') {
-      // one spoke for each name, all on the same 0 to 100 scale
-      const names = unique(spec.labels), v = series[0].values, close = a => [...a, a[0]];
-      data = [{ type: 'scatterpolar', mode: 'lines+markers', fill: 'toself', r: close(v), theta: close(names), line: { color: ACCENT }, hovertemplate: '%{theta}: %{r}<extra></extra>' }];
-      Object.assign(layout, { showlegend: false, height: 460, polar: { radialaxis: { range: [0, 100] } } });
+      // one spoke for each name, all on the same 0 to 100 scale; one outline for each series
+      const names = unique(spec.labels), close = a => [...a, a[0]];
+      data = series.map((s, i) => ({ type: 'scatterpolar', mode: 'lines+markers', name: s.name, fill: 'toself', opacity: series.length > 1 ? 0.7 : 1, r: close(s.values), theta: close(names),
+        line: { color: series.length > 1 ? COLORS[i % COLORS.length] : ACCENT }, hovertemplate: '%{theta}: %{r}<extra></extra>' }));
+      Object.assign(layout, { showlegend: series.length > 1, height: 460, polar: { radialaxis: { range: [0, 100] } } });
       layout.margin = { l: 90, r: 90, t: 48, b: 72 };
+    } else if (spec.type === 'venn') {
+      // two circles, not to scale; the three counts are the series, in the order first only, both, second only
+      const [a, both, b] = series.map(s => s.values[0]);
+      data = [{ type: 'scatter', mode: 'text', x: [-1, 0, 1], y: [0, 0, 0], text: [a, both, b].map(String), textfont: { size: 28 }, hoverinfo: 'skip' }];
+      const circle = (x, color) => ({ type: 'circle', xref: 'x', yref: 'y', x0: x - 1.1, x1: x + 1.1, y0: -1.1, y1: 1.1, fillcolor: color, opacity: 0.25, line: { color, width: 2 } });
+      const tag = (x, text) => ({ x, y: 1.3, text: safe(text), showarrow: false });
+      Object.assign(layout, { showlegend: false, height: 380, shapes: [circle(-0.6, COLORS[0]), circle(0.6, COLORS[1])], annotations: [tag(-1, 'A only'), tag(0, 'Both'), tag(1, 'B only')],
+        xaxis: { visible: false, range: [-2, 2] }, yaxis: { visible: false, range: [-1.3, 1.5], scaleanchor: 'x' } });
+      layout.margin.b = 72;
+    } else if (spec.type === 'parallel') {
+      // parallel coordinates: one line for each series, each axis scaled from zero to its own largest value
+      const names = unique(spec.labels), top = names.map((_, i) => Math.max(0, ...series.map(s => s.values[i] || 0)) || 1);
+      data = series.map((s, i) => ({ type: 'scatter', mode: 'lines+markers+text', name: s.name, x: names, y: s.values.map((v, k) => (v === null ? null : v / top[k])),
+        text: s.values.map(v => (v === null ? '' : String(v))), textposition: s.values.map((v, k) => (series.findIndex(o => o.values[k] === top[k]) === i ? 'top center' : 'bottom center')), customdata: s.values, line: { width: 2, color: COLORS[i % COLORS.length] },
+        hovertemplate: '%{x}: %{customdata}<extra>' + s.name + '</extra>' }));
+      Object.assign(layout, { showlegend: true, height: 440, xaxis: { type: 'category', showline: false, gridcolor: '#66747d' }, yaxis: { visible: false, range: [-0.05, 1.18] } });
+      layout.margin.b = 92;
+      layout.margin.r = 72;
     } else if (spec.type === 'overlay') {
       // histograms over shared bins, drawn on top of each other and see-through
       const names = unique(spec.labels);
@@ -314,6 +333,10 @@
       return { type, note: cut ? 'The chart shows the first ' + MAX_CATEGORIES + ' of each axis (' + p.x.length + ' × ' + p.y.length + ' in the rows); the table has all of them.' : undefined, x: p.x.slice(0, MAX_CATEGORIES), y: p.y.slice(0, MAX_CATEGORIES), z: p.z.slice(0, MAX_CATEGORIES).map(r => r.slice(0, MAX_CATEGORIES)), valueTitle };
     }
     if (type === 'kpi' && !rows.length) return null;
+    if (type === 'venn') {
+      if (!rows.length) return null;
+      return { type, series: values.map(c => ({ name: c, values: [number(rows[0][c]) || 0] })) };
+    }
     if (type === 'range' || type === 'bullet') {
       // values: range = [low, middle, high]; bullet = [value, low, high], where a limit may be missing
       const points = rows.map(r => { const [a, b, c] = values.map(v => number(r[v])); return type === 'range' ? { name: name(r), low: a, mid: b, high: c } : { name: name(r), value: a, low: b, high: c }; })
@@ -361,7 +384,7 @@
     return { ...base, labels: rows.map(name), series: values.map(c => ({ name: c, values: rows.map(r => number(r[c])) })) };
   }
 
-  const CHART_TYPES = ['bar', 'line', 'pie', 'donut', 'kpi', 'kpibar', 'pyramid', 'histogram', 'box', 'treemap', 'heatmap', 'range', 'area', 'scatter', 'bullet', 'multiples', 'network', 'timeline', 'sankey', 'events', 'waterfall', 'radar', 'overlay', 'dot'];
+  const CHART_TYPES = ['bar', 'line', 'pie', 'donut', 'kpi', 'kpibar', 'pyramid', 'histogram', 'box', 'treemap', 'heatmap', 'range', 'area', 'scatter', 'bullet', 'multiples', 'network', 'timeline', 'sankey', 'events', 'waterfall', 'radar', 'overlay', 'dot', 'venn', 'parallel'];
   const api = { CHART_TYPES, build, fromRows, withBrand, page, fileName, safe, CONFIG, BRAND };
 
   if (typeof document !== 'undefined') {
@@ -488,7 +511,7 @@
     const ev = make({ type: 'events', labels: ['l', 'n'], values: ['d'] }, [{ l: evil, n: evil, d: '2020-01-02' }, { l: 'x', n: 'y', d: null }]);
     assert.strictEqual(ev.points.length, 1);
     assert.ok(build(ev).layout.annotations.some(a => a.text === BRAND) && !JSON.stringify(build(ev)).includes('<a '));
-    for (const type of ['waterfall', 'radar', 'overlay', 'dot']) assert.ok(build({ type, labels: ['a', 'b'], series: [{ name: 'n', values: [1, 2] }] }).layout.annotations.some(a => a.text === BRAND), type);
+    for (const type of ['waterfall', 'radar', 'overlay', 'dot', 'parallel', 'venn']) assert.ok(build({ type, labels: ['a', 'b'], series: [{ name: 'n', values: [1, 2] }, { name: 'm', values: [2, 1] }, { name: 'k', values: [1, 1] }] }).layout.annotations.some(a => a.text === BRAND), type);
     console.log('viz-chart self-test passed');
   }
 })(typeof window !== 'undefined' ? window : globalThis);
