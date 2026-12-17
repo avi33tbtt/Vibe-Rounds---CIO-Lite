@@ -130,3 +130,4 @@ Tasks move here from [TRACKER.md](TRACKER.md) when finished.
 - [x] P04 Utilization templates (2026-12-17)
 - [x] P05 Care quality templates (2026-12-17)
 - [x] P06 Comparison templates (2026-12-17)
+- [x] P07 Data quality templates (2026-12-17). Left out: "records without a patient", which the views cannot show (they only hold records of patients in the population)

@@ -67,6 +67,7 @@ const cDx = (id, p, c) => cAdd({ resourceType: 'Condition', id, subject: subject
 cDx('cd1', 'c1', 'CA'); cDx('cd2', 'c2', 'CA'); cDx('cd3', 'c3', 'CB'); cDx('cd4', 'c4', 'CB'); cDx('cd5', 'c5', 'CA'); cDx('cd6', 'c5', 'CB');
 for (const [id, p, value, unit] of [['co1', 'c1', 10, 'u'], ['co2', 'c2', 20, 'u'], ['co3', 'c3', 30, 'u'], ['co4', 'c4', 50, 'u'], ['co5', 'c5', 999, 'u'], ['co6', 'c6', 5, 'u'], ['co7', 'c1', 7, 'other']])
   cAdd({ resourceType: 'Observation', id, status: 'final', subject: subject(p), code: code(LOINC, 'cmp'), valueQuantity: { value, unit }, effectiveDateTime: '2025-01-15' });
+for (const id of ['cdup1', 'cdup2']) cAdd({ resourceType: 'Observation', id, status: 'final', subject: subject('c6'), code: code(LOINC, 'dup'), valueQuantity: { value: 1, unit: 'u' }, effectiveDateTime: '2025-01-15' });   // same content, two ids
 const cMed = (id, p, c) => cAdd({ resourceType: 'MedicationRequest', id, status: 'active', intent: 'order', subject: subject(p), medicationCodeableConcept: code('http://www.nlm.nih.gov/research/umls/rxnorm', c), authoredOn: '2025-01-11' });
 cMed('cm1', 'c1', 'mA'); cMed('cm2', 'c2', 'mA'); cMed('cm3', 'c3', 'mA'); cMed('cm4', 'c4', 'mB'); cMed('cm5', 'c5', 'mB');
 for (const [id, p, cls, start] of [['ce1', 'c1', 'AMB', '2025-01-10'], ['ce2', 'c1', 'IMP', '2025-02-10'], ['ce3', 'c3', 'AMB', '2025-08-10'], ['ce4', 'c5', 'AMB', '2025-03-01']])
@@ -247,6 +248,12 @@ async function checks() {
   assert.deepStrictEqual(cper.map(r => [r.encounter_type, r.encounters_period_1, r.encounters_period_2, r.difference, r.percent_change === null ? null : Number(r.percent_change)]),
     [['AMB', 2, 1, -1, -50], ['IMP', 1, 0, -1, -100]]);   // c1 and c5 in the first period, c3 in the second; the encounter with no date is left out
   assert.deepStrictEqual((await call('/api/templates/preview', { spec: { spec_version: '1.0', template_id: 'compare-test-groups', template_version: 1, parameters: { diagnosis_a: diag(SNOMED, 'CA'), diagnosis_b: diag(SNOMED, 'CA'), measure: test(LOINC, 'cmp'), unit: 'u' }, scope: { batch_id: 'batch:hardcmp' } } }).catch(e => ({ errors: [e.message] }))).errors.length > 0, true, 'the same diagnosis twice is refused');
+  // data quality (P07)
+  assert.deepStrictEqual(both['mixed-units'].rows.map(r => [r.code, r.unit, r.results, Number(r.percent), r.units_for_test]), [['2339-0', 'mg/dL', 3, 75, 2], ['2339-0', 'mmol/L', 1, 25, 2]]);
+  const imp = both['impossible-values'].rows, hit = c => find(imp, { check: c });
+  assert.deepStrictEqual([hit('patient: date after today').records, hit('observation: negative numeric result').records, hit('observation: date before 1900').records], [1, 1, 0]);
+  const rep = (await run('repeated-records', {}, 'batch:hardcmp')).rows;
+  assert.deepStrictEqual(rep.filter(r => r.repeated_content > 0).map(r => [r.resource, r.records, r.repeated_content]), [['observation', 9, 1]]);
   const count = await run('patient-count');
   assert.strictEqual(count.rows[0].patients, MANY);
   assert.strictEqual(count.drilldown.rows[0].ids.length, count.drilldown.cap);

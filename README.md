@@ -22,7 +22,7 @@ On the **Analytics** tab: save a provider, key and model under **AI settings** (
 
 ## Analytics templates
 
-On the **Analytics** tab, open **Analytics templates** to ask a ready-made question without writing SQL or using an AI model. There are 56 templates in the library, grouped by category:
+On the **Analytics** tab, open **Analytics templates** to ask a ready-made question without writing SQL or using an AI model. There are 59 templates in the library, grouped by category:
 
 | Category | Templates |
 |---|---|
@@ -32,7 +32,7 @@ On the **Analytics** tab, open **Analytics templates** to ask a ready-made quest
 | Medications, procedures, immunizations | most common of each |
 | Encounters, allergies | encounters by type, time since last encounter, allergies by substance and severity |
 | Insurance and claims | payer distribution, claims by type, claim amounts |
-| Data quality | missing values by field, date coverage and record counts |
+| Data quality | missing values by field, date coverage and record counts, records repeated under different ids, impossible dates and values, tests in more than one unit |
 | Per patient, trends, change and timing | diagnoses, medications and encounters per patient, diagnosis by age band and gender, first diagnoses and encounters over time, test summary statistics, first-to-latest change, time from diagnosis to medication or test |
 | Medication detail | a medication over time, medications recorded together, with and without a diagnosis, time on record |
 | Multimorbidity | most common diagnosis pairs and sets of three, which of two diagnoses came first |
