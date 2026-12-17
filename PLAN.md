@@ -312,3 +312,25 @@ The section sits on the Analytics tab after **Analytics templates**. Results are
 
 ### Not in this round
 Cross-filtering between charts, a free-form dashboard builder, AI-chosen or AI-generated charts, PDF and SVG export buttons, saved chart configurations.
+
+### Synthetic data for testing the charts
+The generator (`synthetic.js`, `synthetic-insurance.js`) is how a person sees and tests the charts without real data, so it must give every buildable template something visible. Tasks S01-S02 come before the core chart tasks.
+
+**Measured on 500 patients, seed 42, default options:** Patient, Condition, MedicationStatement, Encounter, Observation, AllergyIntolerance, Immunization and Procedure resources; few procedures (329) and inpatient stays (61); times of day are spread evenly over 24 hours and encounters evenly over the months, so hour, weekday and season charts look flat.
+
+| Charts | What the data needs | Where |
+|---|---|---|
+| H 106, 116, 117 | Season, weekday and hour patterns (winter respiratory peak, daytime clinics, round-the-clock emergencies) | new option `patterns` |
+| E, L | Encounter end times that give a spread of durations; more procedures and stays | `patterns`; existing `enrich`, `inpatient` |
+| K | Missing fields, duplicates, mixed units, impossible dates, uncoded records | existing `messy`, `uncoded` |
+| L | Coverage and claims | existing `insurance` |
+| D, I, J | Medication combinations, co-occurring diagnoses, diagnosis to test to treatment sequences, follow-ups done and missed | check what exists first; add under `patterns` only what is missing |
+| G | Two groups that visibly differ (for example, with and without diabetes) | check; no invented effect beyond what `synthetic.js` already models |
+
+Rules:
+- New behaviour is behind the `patterns` option and draws from its own random stream (`rng2(id + ':pat')`), so the output with it off stays identical for the same seed (the existing convention).
+- One button, **Chart demo data**, on Generate synthetic data: it ticks patterns, extra volume, inpatient detail and insurance, sets 500 patients and a batch name `chart_demo`. A second tick box for messy data is for the data quality charts.
+- A coverage check (`node synthetic.js --charts` or a test file) generates the demo bundle and counts, per chart group, the records it needs; it fails when a group is empty.
+- The rates are the generator's own assumptions. The page and README say the patterns are invented and are not findings.
+- Each chart task, when a template shows nothing on demo data, adds what is missing to the generator in the same task, or notes why it cannot.
+

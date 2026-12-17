@@ -99,6 +99,10 @@ Read that section first; open [the blueprint](docs/VISUALIZATION_TEMPLATES_BLUEP
 - [ ] V05 (S) `public/viz.js` section, Output integration, saved and uploaded runs redraw
 - [ ] V06 (S) Histogram, box, grouped and stacked bar, treemap, heatmap
 
+**Test data** (see PLAN.md "Synthetic data for testing the charts")
+- [ ] S01 (S) Synthetic `patterns` option: season, weekday and hour patterns, encounter durations; output unchanged when off; self-test
+- [ ] S02 (S) **Chart demo data** button and chart coverage check
+
 **Core clinical charts**
 - [ ] V07 (S) A: population and demographics, nos. 1-12
 - [ ] V08 (S) B: diagnoses, nos. 13-24
