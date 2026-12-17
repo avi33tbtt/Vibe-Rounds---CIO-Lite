@@ -243,4 +243,4 @@ function runQuery(getPool, { sql, values = [], mode, enrich = [], batchId, title
   });
 }
 
-module.exports = { register, runQuery, buildMessages, buildChatMessages, cleanChat, parsePlanReply };
+module.exports = { register, runQuery, querySystem, buildMessages, buildChatMessages, cleanChat, parsePlanReply };

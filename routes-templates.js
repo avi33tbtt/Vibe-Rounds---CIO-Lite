@@ -121,7 +121,7 @@ function register(app, getPool, appPool) {
   route('post', '/api/templates/run', 'Running the template', async req => run(getPool, req.body, await cohorts.active(), await ranges()));
 }
 
-module.exports = { register, preview, catalog, DEFINITIONS };
+module.exports = { register, run, preview, catalog, DEFINITIONS };
 
 module.exports.selftest = () => {
   const assert = require('assert');

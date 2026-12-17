@@ -180,5 +180,5 @@ function selftest() {
   })();
 }
 
-module.exports = { register, cleanReply, cleanDecisions, catalogForModel, buildMessages, selftest };
+module.exports = { register, copiedFromTables, cleanReply, cleanDecisions, catalogForModel, buildMessages, selftest };
 if (require.main === module && process.argv.includes('--selftest')) selftest();
