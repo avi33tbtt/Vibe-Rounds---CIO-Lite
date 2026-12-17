@@ -100,7 +100,9 @@ Read that section first; open [the blueprint](docs/VISUALIZATION_TEMPLATES_BLUEP
 **Comparison and time**
 
 **Relationships, pathways, population**
-- [ ] V19 (M) I: co-occurrence, correlation and networks, nos. 121-135
+- [ ] V19b (S) I part 2: bipartite graph and UpSet plot (two new chart types), nos. 123, 124, 132
+- [ ] V19c (S) I part 3: correlation heatmap, scatter matrix and scatters (scatter matrix is a new chart type), nos. 127-130
+- [ ] V19d (S) I part 4: relationship map, patient similarity, cluster heatmap, nos. 133-135 (each needs an agreed definition first; list as unavailable if none)
 - [ ] V20 (S) J part 1: funnels, Sankey, journeys, nos. 136-142
 - [ ] V21 (S) J part 2: follow-up, care gaps, pathways, nos. 143-150
 - [ ] V22 (S) K: data quality, nos. 151-165
