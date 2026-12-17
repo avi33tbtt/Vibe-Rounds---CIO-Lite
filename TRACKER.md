@@ -92,7 +92,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 Read that section first; open [the blueprint](docs/VISUALIZATION_TEMPLATES_BLUEPRINT.md) only for the numbers a task names. Every task ends with `node --check`, the module's `--selftest`, and for templates a run on PostgreSQL with synthetic data and a look at the chart in a browser (label present, HTML download opens offline). A template the data cannot support is listed as unavailable with the reason, and noted when the task is archived. If a task is too big for one session, split it here first.
 
 **Foundation**
-- [ ] V01 (S) Plotly: add pinned `plotly.js-strict-dist-min`, `/vendor/plotly.js`, lazy load, CSP check, trace-type check
 - [ ] V02 (S) `public/viz-chart.js`: `CioChart.draw`, `withBrand` (Vibe Rounds label), bar, line, pie / donut, KPI card
 - [ ] V03 (S) Output bar chart moves to `CioChart`; **Download HTML** button (self-contained, escaped, context lines)
 - [ ] V04 (S) Engine: definition format, `viz-compile.js`, `routes-viz.js` (catalog, preview, run), self-tests

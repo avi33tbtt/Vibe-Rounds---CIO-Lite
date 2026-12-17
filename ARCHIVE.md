@@ -131,3 +131,4 @@ Tasks move here from [TRACKER.md](TRACKER.md) when finished.
 - [x] P05 Care quality templates (2026-12-17)
 - [x] P06 Comparison templates (2026-12-17)
 - [x] P07 Data quality templates (2026-12-17). Left out: "records without a patient", which the views cannot show (they only hold records of patients in the population)
+- [x] V01 Plotly: add pinned `plotly.js-strict-dist-min`, `/vendor/plotly.js`, lazy load, CSP check, trace-type check (2026-12-17). Plotly strict 4.3.1 at `/vendor/plotly.js`; all 18 trace types tried draw under the app CSP in Chromium. Lazy loading is in `public/viz-chart.js`.
