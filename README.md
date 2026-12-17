@@ -54,6 +54,25 @@ On the **Analytics** tab, open **Analytics templates** to ask a ready-made quest
 
 Developers: each `tpl-*.js` and routes module has `node <file> --selftest`; `test-templates-hard.js` runs every template on hand-made hard data (set `TEST_DATABASE_URL` to an empty PostgreSQL database).
 
+## Context suggestions (AI)
+
+On the **Analytics** tab, open **Context suggestions**, search for a diagnosis in your data and press **Suggest elements and pathways**. It uses the AI provider under **AI settings**.
+
+- **Elements** are data to look at around the diagnosis (tests, other conditions, medications, procedures, vaccines), each with a FHIR resource and a standard code (LOINC, SNOMED CT, RxNorm or CVX).
+- **Pathways** are ordered sets of built-in analytics templates, with their timing. A timing rule is marked **applied** only when the template has a setting for it; otherwise it is shown as text and **not applied**.
+
+Each card says **Ready**, **Partial** or **Not in this data**, with the reason. **Run element** or **Run pathway** adds the results to **Output** (tick **Drill down** first to list case IDs too). No AI model is used to run them, and a step that cannot run does not stop the others.
+
+What a run shows:
+
+- A test: its value distribution, its trend over time and its high / low results (reference ranges).
+- A condition: how many patients have both diagnoses, counted over all patients of the population.
+- A medication, procedure or vaccine: the most common ones among patients with the diagnosis, **not only the suggested code**.
+
+**What the model gets:** the diagnosis (code system, code and its name as recorded in the data) and the template list. No patient data and no counts.
+
+**Limits:** codes are checked for their format and check digit only, **not against a terminology server**, so a code can be well formed and still wrong: check it before relying on it. Suggestions that fail a check are left out and listed under the cards. A test recorded in a different unit from the suggested one is run in the unit of the data. Suggestions are kept only in the page and are cleared when the population or cohort is changed there; if another administrator changes the active cohort, a run uses the new one (each result names it). This is descriptive analytics, not clinical advice.
+
 ## Connect to a FHIR server
 
 On the **Analytics** tab, open **Connect to a FHIR server**, pick a preset (the public HAPI and SMART sandboxes need no login), press **Test connection**, then **Fetch and import as batch** (up to 2,000 patients). Logins: access token, username / password, OAuth2 client secret, SMART Backend Services private key, or custom headers. Secrets are kept in memory only, for as long as the fetch runs.
