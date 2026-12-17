@@ -80,7 +80,6 @@ Read that section first; open the blueprint only for the part a task names. Ever
 All done, see [ARCHIVE.md](ARCHIVE.md).
 
 **After the templates**
-- [ ] A05e (S) Output section: Save / Open saved session (needs a sessions table and routes)
 - [ ] A05f (S) Output section: Suggest next steps and Insights on all output (AI). The analytics templates serve as the catalog. Insights sends result tables to the model: aggregated results only, never drill-down IDs, and say so on screen. Split if larger than S
 
 ## Later

@@ -227,7 +227,7 @@
   function refresh() {
     $('outCharts').textContent = (hidden.charts ? 'Show' : 'Hide') + ' all charts';
     $('outTables').textContent = (hidden.tables ? 'Show' : 'Hide') + ' all tables';
-    ['outCharts', 'outTables', 'outClear', 'outDownload'].forEach(id => { $(id).disabled = !runs.length; });
+    ['outCharts', 'outTables', 'outClear', 'outDownload', 'outSaveSession'].forEach(id => { $(id).disabled = !runs.length; });
     $('outEmpty').hidden = runs.length > 0;
     $('outCount').textContent = runs.length ? '(' + runs.length + ' run' + (runs.length === 1 ? '' : 's') + ')' : '';
   }
@@ -249,7 +249,7 @@
   function addRun(result, meta) {
     meta = meta || {};
     const run = {
-      n: ++seq, title: result.title, ranAt: meta.ranAt || new Date().toISOString(), tag: meta.tag, mode: result.mode, sql: typeof result.sql === 'string' ? result.sql.slice(0, 8000) : '',
+      n: meta.n ? (seq = Math.max(seq, meta.n)) && meta.n : ++seq, title: result.title, ranAt: meta.ranAt || new Date().toISOString(), tag: meta.tag, mode: result.mode, sql: typeof result.sql === 'string' ? result.sql.slice(0, 8000) : '',
       patients: result.scope.patients, population: (result.scope.cohort ? 'cohort ' + result.scope.cohort.name + ' · ' : '') + result.scope.batches.join(', '), asOf: result.scope.asOf,
       columns: result.columns, rows: result.rows, truncated: !!result.truncated,
       drill: result.drilldown, scopeKey: meta.scopeKey,   // case IDs stay in the browser: they are not part of the output JSON
@@ -270,9 +270,11 @@
   const say = (kind, text) => { $('outStatus').className = 'status-output ' + kind; $('outStatus').textContent = text; };
   const str = (v, max) => String(v == null ? '' : v).slice(0, max);
 
+  // The runs as saved in a file or a session: newest first, with no case IDs
+  const serialize = () => runs.map(r => ({ n: r.n, title: r.title, ran_at: r.ranAt, mode: r.mode, sql: r.sql, patients: r.patients, population: r.population, as_of: r.asOf, enrich: r.enrich || undefined, ...(r.template || {}), columns: r.columns, rows: r.rows, truncated: r.truncated }));
+
   function download() {
-    const data = { format: FORMAT, version: 1, exported_at: new Date().toISOString(), run_count: runs.length,
-      runs: runs.map(r => ({ n: r.n, title: r.title, ran_at: r.ranAt, mode: r.mode, sql: r.sql, patients: r.patients, population: r.population, as_of: r.asOf, enrich: r.enrich || undefined, ...(r.template || {}), columns: r.columns, rows: r.rows, truncated: r.truncated })) };
+    const data = { format: FORMAT, version: 1, exported_at: new Date().toISOString(), run_count: runs.length, runs: serialize() };
     saveFile('cio-lite-output-' + new Date().toISOString().slice(0, 10) + '.json', 'application/json', JSON.stringify(data));
     say('success', 'Downloaded ' + runs.length + ' run' + (runs.length === 1 ? '' : 's') + '.');
   }
@@ -288,6 +290,25 @@
       meta: { ranAt: isNaN(when) ? new Date().toISOString() : when.toISOString(), tag: 'uploaded', append: true } };
   }
 
+  // Adds runs from a file or a session below any runs already here (they are listed newest first)
+  function load(list, tag, keepNumbers) {
+    let n = 0, bad = 0;
+    list.slice(0, MAX_RUNS).forEach(r => {
+      const x = runFrom(r), num = Number(r && r.n);
+      if (x) { x.meta.tag = tag; if (keepNumbers && Number.isInteger(num) && num > 0 && num < 1e6) x.meta.n = num; addRun(x.result, x.meta); n++; } else bad++;
+    });
+    return { n, bad };
+  }
+
+  // Replaces the Output section with the runs of a saved session; the caller has already asked the person
+  function replaceWith(list, tag) {
+    runs.splice(0).forEach(r => r.el.remove());
+    seq = 0;
+    const res = load(list, tag, true);   // runs keep their numbers; new runs continue after the highest
+    refresh();
+    return res;
+  }
+
   async function upload(input) {
     const f = input.files && input.files[0];
     input.value = '';
@@ -296,9 +317,7 @@
       if (f.size > MAX_FILE) throw new Error('That file is too large (50 MB limit).');
       const d = JSON.parse(await f.text());
       if (!d || d.format !== FORMAT || !Array.isArray(d.runs)) throw new Error('This is not an output file downloaded from this section.');
-      let n = 0, bad = 0;
-      // The file lists newest first, so adding at the end keeps its order below any runs already here
-      d.runs.slice(0, MAX_RUNS).forEach(r => { const x = runFrom(r); if (x) { addRun(x.result, x.meta); n++; } else bad++; });
+      const { n, bad } = load(d.runs, 'uploaded');
       say(n ? 'success' : 'error', 'Loaded ' + n + ' run' + (n === 1 ? '' : 's') + ' from ' + f.name + (bad ? ' (' + bad + ' skipped)' : '') + '.');
     } catch (e) { say('error', 'Could not load the file: ' + e.message); }
   }
@@ -314,6 +333,6 @@
     refresh();
   });
 
-  window.CioOutput = { addRun, runs };
+  window.CioOutput = { addRun, runs, serialize, replaceWith, say };
   refresh();
 })();

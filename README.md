@@ -54,6 +54,10 @@ On the **Analytics** tab, open **Analytics templates** to ask a ready-made quest
 
 Developers: each `tpl-*.js` and routes module has `node <file> --selftest`; `test-templates-hard.js` runs every template on hand-made hard data (set `TEST_DATABASE_URL` to an empty PostgreSQL database).
 
+## Saved sessions
+
+In the **Output** section, **Save session** keeps every run below (tables, queries, template questions and values) under a name in the database; **Open saved session** lists your sessions, where you can open, rename or delete them. Each person sees only their own (up to 50). Saving under an existing name asks before replacing it. Opening a session replaces what is in Output now. Only what Output already shows is kept: aggregated tables, never case IDs from **Drill down** (run the query again with Drill down on to get them). The chat is not part of a session; chats have their own save list. A session may be up to 20 MB (`SESSION_MAX_BYTES`).
+
 ## Cohorts
 
 On the **Analytics** tab, **Create a cohort**: select a population, give a name and description, and write a SQL query, either a condition on the patients (`gender = 'female'`) or a query returning `patient_id` (`SELECT patient_id FROM dx WHERE code = '44054006'`). Under **Existing cohorts**, activate a cohort, or **Edit** (name, description, SQL query) or **Delete** one of your own. One cohort is always active and every query runs on it (for everyone who uses the server); deactivating or deleting it goes back to the full cohort of its population. Each population has a `<name>-cohort-full` cohort, and deleting a population deletes its cohorts. Changing cohorts needs an administrator.
@@ -91,6 +95,7 @@ On the **Analytics** tab, under **Population / batch**, pick a batch or batch gr
 | `DATABASE_READONLY_URL` | Optional. SELECT-only connection for AI-written SQL. When it is empty, the app creates the role `cio_readonly` itself at start-up through `DATABASE_URL` (the database user must be allowed to create roles; the password is derived from `SETTINGS_SECRET` or `ADMIN_PASSWORD`). Do not put your normal `DATABASE_URL` here: it logs in as the owner and can write, so the app ignores it (and any other URL that is not read-only) and uses the automatic role. If the automatic role is refused, create it by hand with `db-readonly.sql` and set this to the `cio_readonly` login. `DB_RO_USER`, `DB_RO_PASSWORD` also work |
 | `IMPORT_MAX_BYTES` | Largest import request (default `512mb`) |
 | `JSON_MAX_BYTES` | Largest other request (default `1mb`) |
+| `SESSION_MAX_BYTES` | Largest saved session (default `20mb`, at most `24mb`) |
 
 ## Deploy (Render)
 

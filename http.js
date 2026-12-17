@@ -29,7 +29,10 @@ const IMPORT_ROUTES = new Set(['/api/import-fhir']);
 function jsonParser(env = process.env) {
   const small = express.json({ limit: env.JSON_MAX_BYTES || '1mb' });
   const imports = express.json({ limit: env.IMPORT_MAX_BYTES || '512mb' });
-  return (req, res, next) => (req.method === 'POST' && IMPORT_ROUTES.has(req.path) ? imports : small)(req, res, next);
+  // Saving a session sends the Output tables (the route checks its own limit, SESSION_MAX_BYTES, default 20mb)
+  const sessions = express.json({ limit: '25mb' });
+  const saving = req => (req.method === 'POST' && req.path === '/api/sessions') || (req.method === 'PUT' && /^\/api\/sessions\/\d{1,18}$/.test(req.path));
+  return (req, res, next) => (req.method === 'POST' && IMPORT_ROUTES.has(req.path) ? imports : saving(req) ? sessions : small)(req, res, next);
 }
 
 // HOST if set, else all interfaces on Render, else this machine only

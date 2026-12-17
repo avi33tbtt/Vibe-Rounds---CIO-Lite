@@ -10,7 +10,7 @@ const INSURANCE_MODES = ['v2', 'v4'], INSURANCE_NA = 'insurance data is coded by
 const EVENT_DATES = ['onset_date', 'effective_date', 'prescribed_date', 'performed_date', 'start_date', 'end_date', 'occurrence_date', 'period_start', 'period_end', 'service_start'];
 const CODE_COLS = ['code', 'code_system', 'medication_code', 'vaccine_code'];
 const BIRTH_COLS = ['birth_date', 'ref'];                                  // age needs these; V1 uses no dates at all
-const NOT_ALLOWED_TABLES = /(?<![A-Za-z0-9_])(?:fhir_[a-z_0-9]*|snomed_[a-z_0-9]*|cohorts|lite_cohorts|concept_overrides|pico_templates|analytics_templates|code_enrichment|pg_[a-z_]+|information_schema)(?![A-Za-z0-9_])/i;
+const NOT_ALLOWED_TABLES = /(?<![A-Za-z0-9_])(?:fhir_[a-z_0-9]*|snomed_[a-z_0-9]*|cohorts|lite_cohorts|concept_overrides|pico_templates|analytics_templates|saved_sessions|code_enrichment|pg_[a-z_]+|information_schema)(?![A-Za-z0-9_])/i;
 const JSON_DATE_KEY = /date|period|time|issued|authored|recorded|onset|effective|occurrence/i;
 
 const USES_INSURANCE = /\b(?:from|join)\s+(?:[a-z_]\w*(?:\s+(?:as\s+)?[a-z_]\w*)?\s*,\s*)*(?:cv|cl)\b(?!\s*\.)/i;
