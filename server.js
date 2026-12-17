@@ -27,6 +27,7 @@ const contextRoutes = require('./routes-context');
 const enrichmentRoutes = require('./routes-enrichment');
 const rangeRoutes = require('./routes-ranges');
 const importRoutes = require('./routes-import');
+const vizRoutes = require('./routes-viz');
 const vendorRoutes = require('./routes-vendor');
 const { passwordGate } = importRoutes;
 const { STARTUP_SQL } = require('./schema');
@@ -67,6 +68,7 @@ nextStepsRoutes.register(app, () => readPool, pool);
 researchRoutes.register(app, () => readPool, pool);
 contextRoutes.register(app, () => readPool, pool);
 
+vizRoutes.register(app, () => readPool, pool);
 vendorRoutes.register(app);
 
 app.use(express.static(path.join(__dirname, 'public')));

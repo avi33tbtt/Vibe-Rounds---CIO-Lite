@@ -51,3 +51,5 @@ FROM pop GROUP BY 1 ORDER BY min(age) NULLS LAST`; }
 FROM pop GROUP BY 1, 2 ORDER BY min(age) NULLS LAST, 2`; }
   }
 ];
+
+module.exports.filters = filters;

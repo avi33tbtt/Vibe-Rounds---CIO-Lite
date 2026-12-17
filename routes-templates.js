@@ -42,7 +42,7 @@ const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const summary = d => ({ id: d.id, version: d.version, title: d.title, category: d.category, description: d.description });
 // for the library: what the template needs, and its question filled in with example values
 const needs = d => (d.requires || ['patient']).map(r => options.DOMAINS[r.domain || r].label + (r.dates ? ' with dates' : ''));
-const question = d => { const t = preview({ spec_version: '1.0', template_id: d.id, template_version: d.version, parameters: d.example || {} }).english; return t ? t.slice(0, t.indexOf('?') + 1) : ''; };
+const question = d => { const t = preview({ spec_version: '1.0', template_id: d.id, template_version: d.version, parameters: d.example || {} }, null, undefined, d).english; return t ? t.slice(0, t.indexOf('?') + 1) : ''; };
 const card = d => ({ ...summary(d), needs: needs(d), question: question(d), limitations: [...(d.limitations || []), ...(d.notes || []), ...(d.denominator ? [d.denominator] : [])] });
 // Only data goes out: never the sql function
 const detail = d => ({ ...card(d), unit: d.unit, grain: d.grain, population: d.population || ['all'], params: d.params });
@@ -61,14 +61,15 @@ function withCohort(spec, cohort) {
   return { ...spec, scope };
 }
 
-function prepare(input, cohort, enrich, ranges) {
+// given: a definition that is not in the analytics catalog (a visualization template with its own query)
+function prepare(input, cohort, enrich, ranges, given) {
   if (!isObject(input)) throw bad('Send a specification as { "spec": { ... } }.');
-  const def = find(input.template_id);
+  const def = given || find(input.template_id);
   return { def, r: compile(withCohort(input, cohort), def, { enrich, ranges }) };
 }
 
-function preview(input, cohort, ranges) {
-  const { def, r } = prepare(input, cohort, undefined, ranges);
+function preview(input, cohort, ranges, given) {
+  const { def, r } = prepare(input, cohort, undefined, ranges, given);
   if (!r.ok) return { english: null, sql: null, values: [], warnings: [], errors: r.errors };
   return { english: english(r.spec, def), sql: r.sql, values: r.values, mode: r.mode, drilldown: r.drilldown, spec: r.spec, spec_hash: r.spec_hash, warnings: r.warnings, errors: [] };
 }
@@ -78,9 +79,9 @@ const SMALL = 5;
 const smallGroups = rows => rows.some(r => typeof r.patients === 'number' && r.patients > 0 && r.patients < SMALL)
   ? [`Some counts are under ${SMALL} patients: read them with care.`] : [];
 
-async function run(getPool, body, cohort, ranges) {
+async function run(getPool, body, cohort, ranges, given) {
   const b = body || {}, enrich = normalizeEnrich(b.enrich) || [];
-  const { def, r } = prepare(b.spec, cohort, enrich, ranges);
+  const { def, r } = prepare(b.spec, cohort, enrich, ranges, given);
   if (!r.ok) throw bad(r.errors.map(e => (e.path ? e.path + ': ' : '') + e.message).join(' '));
   // the same cohort the specification names, even if another is activated meanwhile
   const out = await runQuery(getPool, { sql: r.sql, values: r.values, mode: r.mode, enrich, batchId: r.spec.scope.batch_id, title: r.title,
@@ -125,7 +126,7 @@ function register(app, getPool, appPool) {
   route('post', '/api/templates/run', 'Running the template', async req => run(getPool, req.body, await cohorts.active(), await ranges()));
 }
 
-module.exports = { register, run, preview, catalog, DEFINITIONS };
+module.exports = { register, run, preview, catalog, readOnly, card, DEFINITIONS };
 
 module.exports.selftest = () => {
   const assert = require('assert');
