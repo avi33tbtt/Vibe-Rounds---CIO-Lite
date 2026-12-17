@@ -164,3 +164,7 @@ button.tp-item[aria-pressed=true]{background:var(--accent-l);box-shadow:inset 3p
 .tp-mine{margin:0 0 10px}
 .tp-mine-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--line);font-size:13.5px}
 .tp-mine-row>span{flex:1;min-width:200px}
+.cx-pick{grid-template-columns:1fr}
+#cxResults ol{margin:6px 0;padding-left:20px}
+#cxResults ol li{margin-bottom:6px}
+.run-query p{overflow-wrap:anywhere}

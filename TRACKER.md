@@ -86,7 +86,6 @@ All done, see [ARCHIVE.md](ARCHIVE.md).
 
 
 ### Context suggestions (L, split; see PLAN.md "Context suggestions")
-- [ ] C07 (S) UI `public/context.js`: diagnosis picker, AI-suggested element and pathway cards with status, click to run, results in Output
 - [ ] C08 (S) README section; end-to-end check on PostgreSQL and in a browser with a stand-in model (real provider only if a key is available)
 
 ## Later
