@@ -2,13 +2,20 @@
 // CioChart: the only place that draws with Plotly (PLAN.md "Visualization templates"). Plotly is loaded on first use.
 //
 //   CioChart.draw(element, spec)      draws the chart, with the Vibe Rounds label inside the figure
-//   spec = { type: 'bar' | 'line' | 'pie' | 'donut' | 'kpi', labels: [], series: [{ name, values: [] }], horizontal, valueTitle }
+//   spec = { type: 'bar' | 'line' | 'pie' | 'donut' | 'kpi', labels: [], series: [{ name, values: [] }], horizontal, stacked, valueTitle }
+//          { type: 'histogram', bins: [{ from, to, count }], valueTitle, axisTitle }     bins are counted in SQL
+//          { type: 'box', boxes: [{ name, min, q1, median, q3, max }], valueTitle }      quartiles come from SQL
+//          { type: 'treemap', items: [{ name, parent, value }] }
+//          { type: 'heatmap', x: [], y: [], z: [[number or null]], valueTitle }          null = no record, left blank
 //
 // Self-test: node public/viz-chart.js --selftest
 (function (root) {
   const BRAND = 'Vibe Rounds';
   const COLORS = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
   const ACCENT = '#0d6b50', NEGATIVE = '#b42318', MUTED = '#66747d', MAX_LABEL = 36;
+  // one hue, light to dark, for amounts
+  const SEQUENTIAL = [[0, '#cce3fd'], [0.5, '#519ced'], [1, '#0e3d7e']];
+  const STEPS = ['#cce3fd', '#b6d5f8', '#9dc8f7', '#84b9f3', '#6aabf1'];
   const CONFIG = { displaylogo: false, responsive: true, showSendToCloud: false, modeBarButtonsToRemove: ['lasso2d', 'select2d'] };
 
   // Plotly reads some HTML tags in chart text, so data strings are escaped
@@ -31,9 +38,9 @@
   }
 
   function build(spec) {
-    const series = spec.series.map(s => ({ name: safe(s.name), values: s.values }));
+    const series = (spec.series || []).map(s => ({ name: safe(s.name), values: s.values }));
     const layout = { font: { family: '"IBM Plex Sans", system-ui, sans-serif', size: 12, color: '#18232b' }, paper_bgcolor: '#ffffff', plot_bgcolor: '#ffffff',
-      margin: { l: 56, r: 24, t: 36, b: 56 }, height: 360, showlegend: series.length > 1, legend: { orientation: 'h', x: 0, y: 1, yanchor: 'bottom' }, colorway: COLORS };
+      margin: { l: 56, r: 24, t: 36, b: 56 }, height: 360, showlegend: series.length > 1, legend: { orientation: 'h', x: 0, y: 1, yanchor: 'bottom', traceorder: 'normal' }, colorway: COLORS };
     let data;
     if (spec.type === 'kpi') {
       data = [{ type: 'indicator', mode: 'number', value: series[0].values[0], title: { text: series[0].name } }];
@@ -59,6 +66,38 @@
         Object.assign(layout, { xaxis: Object.assign(category, { tickangle: -35 }), yaxis: value, height: 440 });
         layout.margin.b = 150;   // room for slanted names above the Vibe Rounds label
       }
+      if (spec.type === 'bar') layout.barmode = spec.stacked ? 'stack' : 'group';
+    } else if (spec.type === 'histogram') {
+      data = [{ type: 'bar', x: spec.bins.map(b => (b.from + b.to) / 2), width: spec.bins.map(b => b.to - b.from), y: spec.bins.map(b => b.count),
+        customdata: spec.bins.map(b => safe(b.from + ' to ' + b.to)), hovertemplate: '%{customdata}: %{y}<extra></extra>',
+        marker: { color: ACCENT, line: { color: '#ffffff', width: 1 } } }];
+      Object.assign(layout, { showlegend: false, bargap: 0, xaxis: { title: { text: safe(spec.axisTitle || '') } },
+        yaxis: { title: { text: safe(spec.valueTitle || '') }, automargin: true, gridcolor: '#e1e6e9' } });
+      layout.margin.b = 92;
+    } else if (spec.type === 'box') {
+      const names = unique(spec.boxes.map(b => b.name)), pick = k => spec.boxes.map(b => b[k]);
+      data = [{ type: 'box', x: names, q1: pick('q1'), median: pick('median'), q3: pick('q3'), lowerfence: pick('min'), upperfence: pick('max'),
+        line: { color: ACCENT, width: 2 }, fillcolor: '#e7f3ee' }];
+      Object.assign(layout, { showlegend: false, height: 440, xaxis: { type: 'category', tickangle: -35 },
+        yaxis: { title: { text: safe(spec.valueTitle || '') }, automargin: true, gridcolor: '#e1e6e9' } });
+      layout.margin.b = 150;
+    } else if (spec.type === 'treemap') {
+      // ids keep the same name under two parents apart
+      const parents = [...new Set(spec.items.map(i => i.parent).filter(p => p !== undefined && p !== null))];
+      const nodes = [...parents.map(p => ({ id: JSON.stringify([p]), name: p, parent: '', value: spec.items.filter(i => i.parent === p).reduce((t, i) => t + i.value, 0) })),
+        ...spec.items.map(i => (i.parent === undefined || i.parent === null ? { id: JSON.stringify([i.name]), name: i.name, parent: '', value: i.value }
+          : { id: JSON.stringify([i.parent, i.name]), name: i.name, parent: JSON.stringify([i.parent]), value: i.value }))];
+      // plain colours, not a colour scale: with a scale Plotly paints the empty space around the groups dark
+      const top = Math.max(...nodes.map(n => n.value), 1);
+      data = [{ type: 'treemap', ids: nodes.map(n => safe(n.id)), labels: nodes.map(n => safe(n.name)), parents: nodes.map(n => safe(n.parent)), values: nodes.map(n => n.value),
+        branchvalues: 'total', root: { color: '#ffffff' }, textinfo: 'label+value', hovertemplate: '%{label}: %{value}<extra></extra>', marker: { colors: nodes.map(n => STEPS[Math.min(STEPS.length - 1, Math.floor(STEPS.length * n.value / top))]) } }];
+      Object.assign(layout, { showlegend: false, height: 440 });
+    } else if (spec.type === 'heatmap') {
+      data = [{ type: 'heatmap', x: unique(spec.x), y: unique(spec.y), z: spec.z, colorscale: SEQUENTIAL, xgap: 2, ygap: 2,
+        colorbar: { title: { text: safe(spec.valueTitle || '') } }, hovertemplate: '%{y} · %{x}: %{z}<extra></extra>' }];
+      Object.assign(layout, { showlegend: false, height: Math.max(360, 28 * spec.y.length + 200), xaxis: { type: 'category', tickangle: -35 },
+        yaxis: { type: 'category', autorange: 'reversed', automargin: true } });
+      layout.margin.b = 150;
     } else throw new Error('Unknown chart type: ' + spec.type);
     return withBrand({ data, layout });
   }
@@ -90,13 +129,69 @@
 
   const fileName = title => 'vibe-rounds-' + (String(title).replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'chart') + '.html';
 
-  // A visualization template's figure specification (from the server) applied to the rows of a run
+  // A visualization template's figure specification (from the server) applied to the rows of a run.
+  // labels: the column(s) naming a position; group: the column that splits it into series (bar) or rows (heatmap).
+  const MAX_SERIES = 8, MAX_CATEGORIES = 40;
+  const text = v => (v === null || v === undefined || v === '' ? 'unknown' : String(v));
+  const number = v => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+  // distinct values in the order first seen
+  const distinct = list => [...new Set(list)];
+
+  // Long rows (position, group, value) -> one list of values per group. Cells with no row stay null.
+  function pivot(rows, labelCols, groupCol, valueCol) {
+    const at = r => labelCols.map(c => text(r[c])).join(' · ');
+    const x = distinct(rows.map(at)), y = distinct(rows.map(r => text(r[groupCol])));
+    const z = y.map(() => x.map(() => null)), col = new Map(x.map((v, i) => [v, i])), row = new Map(y.map((v, i) => [v, i]));
+    rows.forEach(r => {
+      const v = number(r[valueCol]);
+      if (v !== null) z[row.get(text(r[groupCol]))][col.get(at(r))] += v;
+    });
+    return { x, y, z };
+  }
+
+  // More groups than there are colours: the smallest are added together as "Other"
+  function fold(names, values) {
+    const list = names.map((name, i) => ({ name, values: values[i], total: values[i].reduce((t, v) => t + Math.abs(v || 0), 0) }));
+    if (list.length <= MAX_SERIES) return list.map(({ name, values: v }) => ({ name, values: v }));
+    const keep = new Set([...list].sort((a, b) => b.total - a.total).slice(0, MAX_SERIES - 1));
+    const rest = list.filter(s => !keep.has(s));
+    return [...list.filter(s => keep.has(s)).map(({ name, values: v }) => ({ name, values: v })),
+      { name: 'Other (' + rest.length + ')', values: list[0].values.map((_, i) => rest.reduce((t, s) => (s.values[i] === null ? t : (t || 0) + s.values[i]), null)) }];
+  }
+
   function fromRows(figure, columns, rows) {
-    const values = figure.values.filter(c => columns.includes(c)), labels = figure.labels.filter(c => columns.includes(c));
-    if (!values.length) return null;
-    return { type: figure.type, horizontal: !!figure.horizontal, valueTitle: figure.valueTitle,
-      labels: rows.map(r => labels.map(c => (r[c] === null || r[c] === undefined ? 'unknown' : String(r[c]))).join(' · ')),
-      series: values.map(c => ({ name: c, values: rows.map(r => Number(r[c]) || 0) })) };
+    const has = c => columns.includes(c);
+    const values = figure.values.filter(has), labels = figure.labels.filter(has), group = figure.group && has(figure.group) ? figure.group : null;
+    // a column the figure needs is not in the result: draw nothing rather than something else
+    if (values.length !== figure.values.length || !values.length || labels.length !== figure.labels.length || (figure.group && !group)) return null;
+    const type = figure.type, valueTitle = figure.valueTitle, name = r => labels.map(c => text(r[c])).join(' · ');
+    if (type === 'histogram') {
+      // values: [lower edge, upper edge, count]
+      const bins = rows.map(r => ({ from: number(r[values[0]]), to: number(r[values[1]]), count: number(r[values[2]]) })).filter(b => b.from !== null && b.to !== null && b.count !== null);
+      return { type, bins, valueTitle: values[2], axisTitle: valueTitle };
+    }
+    if (type === 'box') {
+      // values: [min, q1, median, q3, max]
+      const boxes = rows.map(r => { const [min, q1, median, q3, max] = values.map(c => number(r[c])); return { name: name(r), min, q1, median, q3, max }; }).filter(b => b.median !== null);
+      return { type, boxes, valueTitle };
+    }
+    if (type === 'treemap') {
+      // labels: [name] or [parent, name]; a treemap has no negative or empty areas
+      const items = rows.map(r => ({ name: text(r[labels[labels.length - 1]]), parent: labels.length > 1 ? text(r[labels[0]]) : null, value: number(r[values[0]]) })).filter(i => i.value > 0);
+      return { type, items };
+    }
+    if (type === 'heatmap') {
+      if (!group) return null;
+      const p = pivot(rows, labels, group, values[0]);
+      const cut = p.x.length > MAX_CATEGORIES || p.y.length > MAX_CATEGORIES;
+      return { type, note: cut ? 'The chart shows the first ' + MAX_CATEGORIES + ' of each axis (' + p.x.length + ' × ' + p.y.length + ' in the rows); the table has all of them.' : undefined, x: p.x.slice(0, MAX_CATEGORIES), y: p.y.slice(0, MAX_CATEGORIES), z: p.z.slice(0, MAX_CATEGORIES).map(r => r.slice(0, MAX_CATEGORIES)), valueTitle };
+    }
+    const base = { type, horizontal: !!figure.horizontal, stacked: !!figure.stacked, valueTitle };
+    if (group) {
+      const p = pivot(rows, labels, group, values[0]);
+      return { ...base, labels: p.x, series: fold(p.y, p.z) };
+    }
+    return { ...base, labels: rows.map(name), series: values.map(c => ({ name: c, values: rows.map(r => number(r[c])) })) };
   }
 
   const api = { build, fromRows, withBrand, page, fileName, safe, CONFIG, BRAND };
@@ -176,6 +271,28 @@
     const made = api.fromRows({ type: 'donut', labels: ['g'], values: ['n'] }, ['g', 'n'], [{ g: null, n: '4' }]);
     assert.deepStrictEqual([made.labels, made.series[0].values], [['unknown'], [4]]);
     assert.strictEqual(api.fromRows({ type: 'bar', labels: [], values: ['zz'] }, ['n'], []), null);
+    // the other families, from rows to a figure with the label
+    const make = (figure, rows) => api.fromRows(Object.assign({ labels: [], values: ['n'], valueTitle: 'n' }, figure), Object.keys(rows[0]), rows);
+    const long = [{ a: 'x', g: 'm', n: 1 }, { a: 'x', g: 'f', n: 2 }, { a: 'y', g: 'f', n: '3' }];
+    const grouped = make({ type: 'bar', labels: ['a'], group: 'g', stacked: true }, long);
+    assert.deepStrictEqual(grouped.series, [{ name: 'm', values: [1, null] }, { name: 'f', values: [2, 3] }], 'no row stays blank, not zero');
+    assert.strictEqual(build(grouped).layout.barmode, 'stack');
+    const many = make({ type: 'bar', labels: ['a'], group: 'g' }, Array.from({ length: 11 }, (_, i) => ({ a: 'x', g: 'g' + i, n: i + 1 })));
+    assert.deepStrictEqual([many.series.length, many.series[7]], [8, { name: 'Other (4)', values: [10] }]);
+    const others = [
+      make({ type: 'heatmap', labels: ['a'], group: 'g' }, long),
+      make({ type: 'treemap', labels: ['g', 'a'] }, long),
+      make({ type: 'histogram', values: ['lo', 'hi', 'n'] }, [{ lo: 0, hi: 10, n: 4 }]),
+      make({ type: 'box', labels: ['a'], values: ['mn', 'q1', 'md', 'q3', 'mx'] }, [{ a: evil, mn: 1, q1: 2, md: 3, q3: 4, mx: 5 }])
+    ];
+    for (const s of others) {
+      const f = build(s);
+      assert.strictEqual(f.layout.annotations.filter(a => a.text === BRAND).length, 1, s.type);
+      assert.ok(!JSON.stringify(f).includes('<a '), s.type);
+    }
+    assert.strictEqual(others[1].items.length, 3);
+    assert.ok(/first 40/.test(make({ type: 'heatmap', labels: ['a'], group: 'g' }, Array.from({ length: 41 }, (_, i) => ({ a: 'a' + i, g: 'g', n: 1 }))).note) && !others[0].note);
+    assert.strictEqual(make({ type: 'heatmap', labels: ['a'], group: 'zz' }, long), null);
     console.log('viz-chart self-test passed');
   }
 })(typeof window !== 'undefined' ? window : globalThis);

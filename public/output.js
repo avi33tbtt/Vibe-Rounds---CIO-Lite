@@ -56,11 +56,12 @@
   const IDENTIFIES = /patient_?id|(^|_)id$|mrn|birth_?date|(^|_)name_of_patient/i;
 
   // What the downloaded HTML says about the chart. No query, no case IDs.
-  function contextOf(run, key, cut) {
+  function contextOf(run, key, cut, note) {
     const facts = ['Population: ' + run.population, run.patients.toLocaleString() + ' patients', 'Method: ' + run.mode.toUpperCase(), 'Data as of ' + run.asOf,
       'Run ' + new Date(run.ranAt).toLocaleString(), 'File made ' + new Date().toLocaleString()];
     if (run.enrich) facts.push(run.enrich);
     const notes = [...(run.warnings || [])];
+    if (note) notes.push(note);
     if (cut) notes.push('The chart shows the first ' + (run.figure ? MAX_POINTS : MAX_BARS) + ' of ' + run.rows.length + ' rows.');
     if (run.truncated) notes.push('The query result was cut at ' + run.rows.length + ' rows.');
     return { title: run.title + (key ? ' (' + key + ')' : ''), question: run.template ? run.template.english : '', facts, notes };
@@ -68,9 +69,10 @@
 
   // A visualization run says how it is to be drawn. Also read from uploaded files, so every field is checked.
   function figureOf(f) {
-    if (!f || typeof f !== 'object' || !['bar', 'line', 'pie', 'donut', 'kpi'].includes(f.type)) return null;
+    if (!f || typeof f !== 'object' || !['bar', 'line', 'pie', 'donut', 'kpi', 'histogram', 'box', 'treemap', 'heatmap'].includes(f.type)) return null;
     const names = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string').slice(0, 20) : []);
-    return { type: f.type, labels: names(f.labels), values: names(f.values), horizontal: !!f.horizontal, valueTitle: str(f.valueTitle, 200) };
+    return { type: f.type, labels: names(f.labels), values: names(f.values), horizontal: !!f.horizontal, stacked: !!f.stacked,
+      group: typeof f.group === 'string' ? f.group.slice(0, 200) : undefined, valueTitle: str(f.valueTitle, 200) };
   }
 
   function chart(run) {
@@ -101,7 +103,7 @@
     get.addEventListener('click', async () => {
       if (run.columns.some(c => IDENTIFIES.test(c)) && !confirm('This chart may identify patients. The downloaded file leaves the app’s sign-in protection. Download it?')) return;
       get.disabled = true;
-      try { await CioChart.download(spec(), contextOf(run, own ? '' : pick.value, cut)); }
+      try { await CioChart.download(spec(), contextOf(run, own ? '' : pick.value, cut, own && own.note)); }
       catch (e) { say('error', 'Could not download the chart: ' + e.message); }
       get.disabled = false;
     });
@@ -110,6 +112,7 @@
     const tools = el('div', undefined, 'run-tools');
     tools.append(label, get);
     box.append(tools, plot);
+    if (own && own.note) box.append(el('p', own.note, 'an-muted'));
     if (cut) box.append(el('p', 'Chart shows the first ' + shownRows + ' rows; the table has all of them.', 'an-muted'));
     return box;
   }

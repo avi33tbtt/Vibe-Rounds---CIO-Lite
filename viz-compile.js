@@ -4,13 +4,18 @@
 // every run goes through tpl-compile.js and the same read-only path as analytics templates.
 //
 // Self-test: node viz-compile.js --selftest
-const CHARTS = ['bar', 'line', 'pie', 'donut', 'kpi'];
+const CHARTS = ['bar', 'line', 'pie', 'donut', 'kpi', 'histogram', 'box', 'treemap', 'heatmap'];
+// value columns a chart reads, where the number is fixed: histogram = from, to, count; box = min, q1, median, q3, max
+const VALUES = { histogram: 3, box: 5, treemap: 1, heatmap: 1 };
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
 
 // analytics: Map of id -> analytics definition. -> { viz, base } where base is what runs, with the parameters a person may set
 function resolve(viz, analytics) {
   const m = viz.mapping || {};
   if (!CHARTS.includes(m.chart) || !Array.isArray(m.values) || !m.values.length) throw new Error(viz.id + ': bad mapping');
+  const need = VALUES[m.chart] || (m.group ? 1 : 0);
+  if (need && m.values.length !== need) throw new Error(viz.id + ': this chart takes ' + need + ' value column(s)');
+  if (m.chart === 'heatmap' && !m.group) throw new Error(viz.id + ': a heatmap needs a group column');
   if (!viz.source) return { viz, base: { population: ['all', 'diagnosis'], ...viz } };
   const src = analytics.get(viz.source.template);
   if (!src) throw new Error(viz.id + ': unknown analytics template ' + viz.source.template);
@@ -35,7 +40,8 @@ function inner(input, { viz, base }) {
   return { ...input, template_id: base.id, template_version: base.version, parameters: { ...given, ...fixed } };
 }
 
-const figureSpec = ({ mapping }) => ({ type: mapping.chart, labels: mapping.labels || [], values: mapping.values, horizontal: !!mapping.horizontal, valueTitle: mapping.values.join(', ') });
+const figureSpec = ({ mapping }) => ({ type: mapping.chart, labels: mapping.labels || [], values: mapping.values, horizontal: !!mapping.horizontal, valueTitle: mapping.valueTitle || mapping.values.join(', '),
+  ...(mapping.group ? { group: mapping.group } : {}), ...(mapping.stacked ? { stacked: true } : {}) });
 
 module.exports = { resolve, shown, inner, figureSpec, CHARTS };
 
@@ -53,5 +59,8 @@ if (require.main === module && process.argv.includes('--selftest')) {
   assert.throws(() => resolve({ ...viz, source: { template: 'zz' } }, new Map()));
   assert.throws(() => resolve({ ...viz, mapping: { chart: 'x', values: ['n'] } }, new Map()));
   assert.strictEqual(figureSpec(viz).type, 'bar');
+  assert.throws(() => resolve({ ...viz, mapping: { chart: 'box', values: ['n'] } }, new Map([['a', src]])), /5 value/);
+  assert.throws(() => resolve({ ...viz, mapping: { chart: 'heatmap', values: ['n'] } }, new Map([['a', src]])), /group/);
+  assert.deepStrictEqual(figureSpec({ mapping: { chart: 'bar', values: ['n'], group: 'g', stacked: true } }).group, 'g');
   console.log('viz-compile self-test passed');
 }
