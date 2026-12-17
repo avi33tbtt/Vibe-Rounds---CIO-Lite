@@ -4,6 +4,8 @@
 // Model and data text is only ever set with textContent.
 (function () {
   const MAX_STEPS = 50, PER_RUN = 10;
+  const WAITS = [10, 30, 60];   // seconds before each new try in Auto run
+  const byStep = () => document.querySelector('input[name="rsMode"]:checked').value === 'step';
   const $ = id => document.getElementById(id);
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
   const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
@@ -15,7 +17,8 @@
   const say = (kind, text) => { $('rsStatus').className = 'status-output ' + kind; $('rsStatus').textContent = text; };
   function buttons() {
     $('rsStart').disabled = busy;
-    $('rsStart').textContent = session.steps.length ? 'Run more steps' : 'Start research';
+    $('rsStart').textContent = byStep() ? (session.steps.length ? 'Next step ▶' : 'Start (one step)') : session.steps.length ? 'Run more steps' : 'Start research';
+    $('rsStepsBox').hidden = byStep();
     $('rsStop').disabled = !busy;
     $('rsNew').disabled = busy;
   }
@@ -81,13 +84,42 @@
       history: session.steps.map(s => ({ key: s.key, title: s.title, insights: s.insights.map(i => i.text) })) }) });
     if (r.status === 401) { location.href = '/login'; throw new Error('Signed out.'); }
     const d = await r.json().catch(() => null);
-    if (!r.ok || !d || !d.success) throw new Error((d && d.error) || 'HTTP ' + r.status);
+    if (!r.ok || !d || !d.success) throw Object.assign(new Error((d && d.error) || 'HTTP ' + r.status), { status: r.status });
     return { d, population };
+  }
+
+  // A wait that Stop ends at once
+  async function pause(seconds, text) {
+    for (let left = seconds; left > 0 && !stop; left--) {
+      say('info', text + ' Trying again in ' + left + ' s…');
+      await new Promise(done => setTimeout(done, 1000));
+    }
+  }
+  // Failures that trying again can fix: network, busy or rate-limited provider, a bad model answer
+  const retryable = e => (!e.status || e.status === 422 || e.status === 429 || e.status >= 500) && !/Unauthorized|Forbidden|Payment required|Model not found/.test(e.message);
+
+  // One step. In Auto run it is tried again after a failure, also when the result came back unread
+  async function attempt(n, last) {
+    let unread = null;
+    for (let i = 0; ; i++) {
+      say('info', 'Step ' + n + ' of ' + last + ': choosing, running and reading an analysis (this can take a few minutes)…');
+      const again = !byStep() && i < WAITS.length;
+      try {
+        const got = await step(n, last);
+        if (!got.d.readFailed || !again || stop) return got;
+        unread = got;
+        await pause(WAITS[i], 'Step ' + n + ': ' + got.d.note + '.');
+      } catch (e) {
+        if (!again || !retryable(e) || stop) { if (unread) return unread; throw e; }
+        await pause(WAITS[i], 'Step ' + n + ' failed: ' + e.message);
+      }
+      if (stop) { if (unread) return unread; throw Object.assign(new Error('Stopped.'), { stopped: true }); }
+    }
   }
 
   async function start() {
     if (busy) return;
-    const want = Number($('rsSteps').value);
+    const want = byStep() ? 1 : Number($('rsSteps').value);
     if (!Number.isInteger(want) || want < 1 || want > PER_RUN) return say('error', 'Enter a number of steps from 1 to ' + PER_RUN + '.');
     const own = session, first = own.steps.length + 1, last = Math.min(own.steps.length + want, MAX_STEPS);
     if (first > MAX_STEPS) return say('error', 'This research has ' + MAX_STEPS + ' steps already: press New research.');
@@ -95,8 +127,7 @@
     busy = true; stop = false; buttons();
     try {
       for (let n = first; n <= last && !stop; n++) {
-        say('info', 'Step ' + n + ' of ' + last + ': choosing, running and reading an analysis (this can take a few minutes)…');
-        const { d, population } = await step(n, last);
+        const { d, population } = await attempt(n, last);
         const scopeKey = d.cohort ? '' : population;
         const run = CioOutput.addRun(d.result, { scopeKey, tag: 'research step ' + n });
         const s = { n, run: run.n, key: d.action.key, kind: d.action.kind, title: d.action.title, why: d.action.why, note: d.note, scopeKey,
@@ -110,9 +141,10 @@
         drawStep(s);
       }
       const done = own.steps.length;
-      say('success', (stop ? 'Stopped' : 'Done') + ' after ' + plural(done, 'step') + '. Insights are in Output. Add input if you like, give a number and press Run more steps.');
+      say('success', (stop ? 'Stopped' : 'Done') + ' after ' + plural(done, 'step') + '. Insights are in Output. Add input if you like, then press ' + (byStep() ? 'Next step.' : 'Run more steps (set how many).'));
     } catch (e) {
-      say('error', 'Step ' + (own.steps.length + 1) + ' failed: ' + e.message + (/New research/.test(e.message) ? '' : ' Press the button to try again.'));
+      if (e.stopped) say('success', 'Stopped after ' + plural(own.steps.length, 'step') + '.');
+      else say('error', 'Step ' + (own.steps.length + 1) + ' failed: ' + e.message + (/New research/.test(e.message) ? '' : ' Press the button to try again.'));
     } finally { busy = false; buttons(); }
   }
 
@@ -140,6 +172,7 @@
   }
 
   $('rsStart').addEventListener('click', start);
+  document.querySelectorAll('input[name="rsMode"]').forEach(r => r.addEventListener('change', buttons));
   $('rsStop').addEventListener('click', () => { stop = true; say('info', 'Stopping after this step…'); });
   $('rsNew').addEventListener('click', () => { if (!session.steps.length || confirm('Forget these steps and insights? Runs in Output stay.')) reset(); });
   $('rsAdd').addEventListener('click', addInput);

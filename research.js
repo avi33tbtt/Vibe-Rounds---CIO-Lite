@@ -61,11 +61,33 @@ function planMessages({ context, known, catalog, history, inputs, step, of }, re
   return msgs;
 }
 
-function parseJson(text) {
+// Every balanced {...} in the text, as parsed objects. Trailing commas are forgiven.
+function objectsIn(s) {
+  const out = [];
+  for (let i = s.indexOf('{'); i >= 0 && out.length < 20; i = s.indexOf('{', i + 1)) {
+    let depth = 0, quoted = false;
+    for (let k = i; k < s.length; k++) {
+      const c = s[k];
+      if (quoted) { if (c === '\\') k++; else if (c === '"') quoted = false; continue; }
+      if (c === '"') quoted = true;
+      else if (c === '{') depth++;
+      else if (c === '}' && !--depth) {
+        const raw = s.slice(i, k + 1);
+        for (const t of [raw, raw.replace(/,\s*([}\]])/g, '$1')]) {
+          try { const v = JSON.parse(t); if (isPlain(v)) { out.push(v); i = k; } break; } catch { /* next */ }
+        }
+        break;
+      }
+    }
+  }
+  return out;
+}
+// Reasoning models may think aloud first: that part is dropped, and the object with the wanted key is taken
+const answerText = text => text.replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, '').replace(/```(?:json|sql)?/g, '');
+function parseJson(text, key) {
   if (typeof text !== 'string') throw bad('The model sent no text', 502);
-  const m = text.replace(/```(?:json|sql)?/g, '').match(/\{[\s\S]*\}/);
-  let j = null; try { j = m ? JSON.parse(m[0]) : null; } catch { /* below */ }
-  if (!isPlain(j)) throw bad('The model did not answer in the expected format', 502);
+  const found = objectsIn(answerText(text)), j = found.filter(o => key in o).pop();
+  if (!j) throw bad('The model did not answer in the expected format', 502);
   return j;
 }
 
@@ -85,7 +107,7 @@ function checkResearchSql(sql) {
 
 // The model's choice -> { kind, key, why, ... } or throws with the reason (sent back to the model once or twice)
 function parsePlan(text, { catalog, seen, done, preview, definitions }) {
-  const j = parseJson(text), why = clip(j.why, LIM.TEXT);
+  const j = parseJson(text, 'action'), why = clip(j.why, LIM.TEXT);
   let out;
   if (j.action === 'template') {
     const c = catalog.find(x => x.id === j.template_id);
@@ -140,12 +162,23 @@ function readMessages({ context, action, table, history, inputs }) {
   return [{ role: 'system', content: system }, { role: 'user', content: user }];
 }
 
+// Also taken: an answer cut off part way (the complete insights are kept) and a plain list of "- " lines
+function insightItems(text) {
+  if (typeof text !== 'string') throw bad('The model sent no text', 502);
+  const s = answerText(text), found = objectsIn(s);
+  const whole = found.filter(o => Array.isArray(o.insights)).pop();
+  if (whole) return whole.insights;
+  const parts = found.filter(o => typeof o.text === 'string');
+  if (parts.length) return parts;
+  const lines = /[{}]/.test(s) ? [] : s.split('\n').map(l => (l.match(/^\s*(?:[-•*]|\d+[.)])\s+(.{15,})$/) || [])[1]).filter(Boolean);
+  if (lines.length) return lines.map(t => ({ scope: 'cohort', text: t }));
+  throw bad('The model did not answer in the expected format', 502);
+}
 // rows come back 0-based, only those the model was shown
 function parseReading(text, shownRows) {
-  const j = parseJson(text);
-  return (Array.isArray(j.insights) ? j.insights : []).filter(isPlain).map(i => {
+  return insightItems(text).filter(isPlain).map(i => {
     const scope = i.scope === 'patients' ? 'patients' : 'cohort';
-    const rows = scope === 'patients' && Array.isArray(i.rows) ? [...new Set(i.rows.filter(n => Number.isInteger(n) && n >= 1 && n <= shownRows).map(n => n - 1))] : [];
+    const rows = scope === 'patients' && Array.isArray(i.rows) ? [...new Set(i.rows.map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= shownRows).map(n => n - 1))] : [];
     return { scope, text: clip(i.text, LIM.TEXT), rows };
   }).filter(i => i.text).slice(0, LIM.MAX_INSIGHTS);
 }
@@ -177,8 +210,13 @@ function selftest() {
   ctx.done.add(a.key);
   assert.throws(() => plan({ action: 'template', template_id: 'd', parameters: { top: 5 } }), /already done/);
   assert.deepStrictEqual(parseReading('```json\n{"insights":[{"scope":"patients","text":"**x**","rows":[1,1,9,"2"]},{"scope":"z","text":"y","rows":[1]},{"text":""}]}\n```', 2),
-    [{ scope: 'patients', text: 'x', rows: [0] }, { scope: 'cohort', text: 'y', rows: [] }]);
+    [{ scope: 'patients', text: 'x', rows: [0, 1] }, { scope: 'cohort', text: 'y', rows: [] }]);
   assert.throws(() => parseReading('nope', 2), e => e.status === 502);
+  const one = t => parseReading(t, 2).map(i => i.text);
+  assert.deepStrictEqual(one('<think>{"a":1}</think> Here: {"insights":[{"text":"ok",},],} done {x}'), ['ok']);
+  assert.deepStrictEqual(one('{"insights":[{"scope":"cohort","text":"first"},{"scope":"cohort","text":"cut o'), ['first']);
+  assert.deepStrictEqual(one('Findings:\n- Most patients are over sixty.\n2. Women are the larger group.'), ['Most patients are over sixty.', 'Women are the larger group.']);
+  for (const t of ['', '{"other":1}']) assert.throws(() => one(t), e => e.status === 502);
   const m = planMessages({ context: {}, known: {}, catalog, history: [], inputs: ['look at kidneys'], step: 2, of: 4 }, { reply: '{}', error: 'why not' });
   assert.ok(/Step 2 of 4/.test(m[1].content) && m[1].content.includes('look at kidneys') && m[3].content.includes('why not'));
   console.log('research.js self-test: all checks passed');

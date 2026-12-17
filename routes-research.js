@@ -19,7 +19,10 @@ const { verifyReadOnly } = require('./readonly');
 const { catalogForModel } = require('./routes-next-steps');
 const { load: loadRanges } = require('./routes-ranges');
 
-const PLAN_TRIES = 3;
+const PLAN_TRIES = 3, READ_TRIES = 3;
+const TOKENS = 4000;   // reasoning models spend part of this before they answer: too little gives an empty reply
+// Errors that trying again cannot fix
+const HOPELESS = /Unauthorized|Forbidden|Payment required|Model not found|Rate limited/;
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
 
 async function readOnly(getPool, work) {
@@ -79,35 +82,46 @@ function register(app, getPool, appPool, opts = {}) {
       const ranges = await deps.ranges();
       const { ids, known, context } = await deps.explore(batchId, cohort);
       const catalog = catalogForModel(await deps.catalog(batchId, cohort), T.DEFINITIONS);
-      const ask = (messages, maxTokens) => llm.request(cfg, messages, { fetchImpl: opts.fetch, timeoutMs: opts.timeoutMs || 90000, temperature: 0.2, json: true, maxTokens });
+      // json mode is asked for first; some models answer with nothing under it, so later tries go without
+      const ask = (messages, json) => llm.request(cfg, messages, { fetchImpl: opts.fetch, timeoutMs: opts.timeoutMs || 90000, temperature: 0.2, json, maxTokens: TOKENS });
       const ctx = { catalog, seen: knownValues(known), done: new Set(q.history.map(h => h.key)), definitions: T.DEFINITIONS,
         preview: spec => T.preview({ ...spec, scope: { batch_id: batchId || null } }, cohort, ranges) };
 
       // plan and run: a choice that is refused, or cannot run, goes back to the model with the reason
       let action = null, result = null, repair = null;
       for (let i = 0; i < PLAN_TRIES && !result; i++) {
-        const reply = await ask(R.planMessages({ context, known, catalog, history: q.history, inputs: q.inputs, step: q.step, of: q.of }, repair), 1500);
+        let reply = '';
         try {
+          reply = await ask(R.planMessages({ context, known, catalog, history: q.history, inputs: q.inputs, step: q.step, of: q.of }, repair && repair.reply ? repair : null), i === 0);
           action = R.parsePlan(reply, ctx);
           result = action.kind === 'template' ? await deps.runTemplate(action.spec, cohort, ranges) : await deps.runSql(action, batchId, cohort);
         } catch (e) {
-          if (!e.status || (e.status !== 502 && e.status !== 400)) throw e;   // not the model's fault
+          if (!e.status || (e.status !== 502 && e.status !== 400) || HOPELESS.test(e.message)) throw e;   // not the model's fault
           repair = { reply: String(reply), error: e.message };
         }
       }
       if (!result) throw bad('The model could not choose a runnable analysis (' + repair.error.slice(0, 200) + '). Try again or choose another model.', 422);
 
       // read: a failure here keeps the result, with a note
-      let found = [], note = null;
+      let found = [], note = null, readFailed = false;
       const table = R.tableForModel(result, ids, action.title, result.english);
       if (!table) note = 'This result was not sent to the model: every column could identify a patient.';
       else {
-        try {
-          found = R.parseReading(await ask(R.readMessages({ context, action, table, history: q.history, inputs: q.inputs }), 1400), table.rows.length);
-          if (!found.length) note = 'The model wrote no insight for this result.';
-        } catch (e) { if (!e.status) throw e; note = 'The result could not be read by the model: ' + e.message; }
+        const messages = R.readMessages({ context, action, table, history: q.history, inputs: q.inputs });
+        let why = '';
+        for (let i = 0; i < READ_TRIES && !found.length; i++) {
+          try {
+            found = R.parseReading(await ask(messages, i === 0), table.rows.length);
+            why = found.length ? '' : 'it wrote no insight';
+          } catch (e) {
+            if (!e.status) throw e;
+            why = e.message;
+            if (HOPELESS.test(why)) break;
+          }
+        }
+        if (!found.length) { readFailed = true; note = 'The result could not be read by the model: ' + why; }
       }
-      res.json({ success: true, ai_generated: true, step: q.step, action: { kind: action.kind, key: action.key, title: action.title, why: action.why }, result, insights: found, ...(note ? { note } : {}),
+      res.json({ success: true, ai_generated: true, step: q.step, action: { kind: action.kind, key: action.key, title: action.title, why: action.why }, result, insights: found, ...(note ? { note } : {}), ...(readFailed ? { readFailed } : {}),
         cohort: cohort ? { id: cohortId, name: cohort.name } : null, asOf: context.asOf, patients: context.patients, model: cfg.model, provider: llm.labelOf(cfg) });
     } catch (e) {
       console.error('Research step failed:', e.status ? e.message.slice(0, 120) : (e.code || 'error'));   // never the key or the data
@@ -144,9 +158,12 @@ function selftest() {
     assert.strictEqual(o.body.result.drilldown.rows[0].ids[0], 'pat-0001');   // the browser still gets the case ids
     replies.push('x', 'x', 'x');
     assert.strictEqual((await send({ step: 1, of: 1 })).status, 422);
-    replies.push(plan, 'not json');
+    replies.push(plan, null, 'junk', '- A finding long enough to keep.');
+    const again = await send({ step: 1, of: 1 });
+    assert.ok(again.body.insights.length === 1 && !again.body.readFailed);
+    replies.push(plan, 'not json', 'not json', 'not json');
     const n = await send({ step: 1, of: 1 });
-    assert.ok(n.status === 200 && !n.body.insights.length && /could not be read/.test(n.body.note));
+    assert.ok(n.status === 200 && n.body.readFailed && !n.body.insights.length && /could not be read/.test(n.body.note));
     console.log('routes-research.js self-test: all checks passed');
   })();
 }
