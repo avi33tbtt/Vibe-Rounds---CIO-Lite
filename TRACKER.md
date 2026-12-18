@@ -99,6 +99,16 @@ Read that section first; open [the blueprint](docs/VISUALIZATION_TEMPLATES_BLUEP
 
 **Comparison and time**
 
+**Distribution heatmaps and cross-links** (category S, nos. 271-309; see PLAN.md "Distribution heatmaps and cross-links"; no new chart types)
+- [ ] S03 (S) Chart demo data check: group S in `node synthetic.js --charts` (at least 15 items per kind; at least 5 related items for a demo diagnosis, test, medication and procedure); add missing links under `patterns` only if the check fails
+- [ ] V26 (S) S part 1: shared helpers and `viz-catalog-heatmaps.js` (item-kind table, `measure`, `order`, `across`, top N, small-cell warning), first template no. 271 (diagnoses and conditions)
+- [ ] V27 (S) S part 2: nos. 272-280 (observations, lab tests, vital signs, medications, procedures, immunizations, allergies, encounter types, lab result status)
+- [ ] V28 (S) S part 3: for one diagnosis, all tests, medications, procedures, other diagnoses, encounter types, nos. 281-285 (concept picker, percent of the chosen item's patients)
+- [ ] V29 (S) S part 4: for one test and for one medication, nos. 286-293
+- [ ] V30 (S) S part 5: for one procedure, nos. 294-297, and related items by split, nos. 298-301
+- [ ] V31 (S) S part 6: whole matrices, nos. 302-307, and median days from diagnosis to first test or medication, nos. 308-309
+- [ ] V32 (S) S part 7: **Explore this item** link from heatmap and bar labels to the matching "for one item" template (sets parameters only); README and blueprint tables checked
+
 **Relationships, pathways, population**
 - [ ] V19d (S) I part 4: relationship map, patient similarity, cluster heatmap, nos. 133-135 (each needs an agreed definition first; list as unavailable if none)
 - [ ] V20 (S) J part 1: funnels, Sankey, journeys, nos. 136-142

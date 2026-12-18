@@ -251,7 +251,7 @@ Gap check against [the blueprint](docs/ANALYTICS_TEMPLATES_BLUEPRINT.md): its 25
 ## Visualization templates (added 2026-12-17)
 A library of ready-made charts, **added next to** Analytics templates and reusing its engine style: choose a template, set its values from the loaded data, preview, run, and get a chart. Charts are drawn with **Plotly**. Every chart carries a **Vibe Rounds** label and can be **downloaded as HTML**. New code, not a copy. No AI model is needed to run a template.
 
-The catalogue (270 proposed templates, 18 categories) is [docs/VISUALIZATION_TEMPLATES_BLUEPRINT.md](docs/VISUALIZATION_TEMPLATES_BLUEPRINT.md). This section says how to build it; where the two differ, this section wins. It replaces "charts beyond the Output bar chart" under "Not in this round" above, and task P08.
+The catalogue (309 proposed templates, 19 categories; category S, nos. 271-309, was added 2026-12-18) is [docs/VISUALIZATION_TEMPLATES_BLUEPRINT.md](docs/VISUALIZATION_TEMPLATES_BLUEPRINT.md). This section says how to build it; where the two differ, this section wins. It replaces "charts beyond the Output bar chart" under "Not in this round" above, and task P08.
 
 ### Plotly
 | Question | Decision |
@@ -302,6 +302,57 @@ public/viz.js         the "Visualization templates" section
 | `POST /api/viz/run` | `{ spec }` to the run result plus `figure_spec` |
 
 The section sits on the Analytics tab after **Analytics templates**. Results are added to **Output** like other runs, and the specification is kept with them, so saved sessions and uploaded outputs redraw the chart.
+
+### Distribution heatmaps and cross-links (category S, added 2026-12-18)
+Request: many heatmaps showing how **every diagnosis, condition, observation, lab test, medication and so on** is distributed, and for **one diagnosis all its tests, medications and so on, for one test all its diagnoses, and the same for every other kind of item**. Numbers 271-309 (39 templates), listed in [the blueprint](docs/VISUALIZATION_TEMPLATES_BLUEPRINT.md) as category S. No new chart type is needed: `heatmap`, `bar` and `bipartite` exist. Existing nos. 121, 123-125, 131 already cover diagnosis pairs and the diagnosis-to-medication, test and procedure graphs; category S adds the **heatmap view**, the other directions, and the other item kinds, so nothing here repeats them.
+
+**What "all" means.** The most common N items of a kind (default 20, at most 40), with the rest said to be left out, because 5,000 rows do not fit a heatmap. A search box on the picker finds any item outside the top N, and the "for one item" templates work on any item. "Conditions" and "diagnoses" are the same records (FHIR Condition, view `dx`), so there is one set, with clinical status as one of the splits. Vital signs are observations; "lab tests" are observations that are not vital signs.
+
+**A. Distribution heatmaps, nos. 271-280** (rows are items, columns are a split)
+| No. | Items | Rows are the most common |
+|---|---|---|
+| 271 | Diagnoses and conditions | `dx` |
+| 272 | Observations (all kinds) | `ob` |
+| 273 | Lab tests | `ob`, laboratory only |
+| 274 | Vital signs | `ob`, vital signs only |
+| 275 | Medications | `rx` |
+| 276 | Procedures | `pr` |
+| 277 | Immunizations | `im` |
+| 278 | Allergies | `al` |
+| 279 | Encounter types and classes | `en` |
+| 280 | Lab test result status | tests, columns below / within / above range (uses reference ranges; items with no range are listed under "not judged") |
+
+Parameters of 271-279: `top` (default 20), `across` (age band, gender, year, month of the year, weekday for encounters; clinical status for diagnoses, medication status for medications), `measure` (patients; records; **percent of the column**, so common items do not hide rare ones; percent of the row), `order` (most common first, A-Z, by the column where the item peaks). Missing values are their own column, "unknown", never dropped. Cells under 5 patients carry the small-group warning.
+
+**B. For one item, all of another kind, nos. 281-297** (a ranked bar; a picker chooses the item)
+| Chosen item | All of these | Nos. |
+|---|---|---|
+| One diagnosis | tests, medications, procedures, other diagnoses, encounter types | 281-285 |
+| One test | diagnoses, medications, procedures, other tests | 286-289 |
+| One medication | diagnoses, tests, procedures, other medications | 290-293 |
+| One procedure | diagnoses, medications, tests, other procedures | 294-297 |
+Each bar shows the patients who have the chosen item **and** the related one, as a number and as a percent of the chosen item's patients (percent of those with the related item who also have the chosen one is in the hover text). Params: the chosen item, `top`, optional gender and age filters, and a period. "Related" means recorded for the same patient, at any time, and the limitation says that is not cause and not order.
+
+**C. For one item, related items by a split, nos. 298-301** (a heatmap: related items down, age band, gender or year across). One template per chosen kind (diagnosis, test, medication, procedure), with a `related` choice (the kind of item in the rows) and an `across` choice.
+
+**D. Whole matrices, nos. 302-309** (the most common N of two kinds, a cell is the patients with both)
+302 diagnosis x test, 303 diagnosis x medication, 304 diagnosis x procedure, 305 test x medication, 306 test x procedure, 307 medication x procedure; 308 and 309 are diagnosis x test and diagnosis x medication with the **median days** from the diagnosis to the first test or medication (cells with under 5 patients are blank; same timing as the analytics templates `diagnosis-to-test-time` and `diagnosis-to-medication-time`). Same `measure` choices as A (patients; percent of the row; percent of the column).
+
+**Design**
+| Question | Decision |
+|---|---|
+| Files | One new file, `viz-catalog-heatmaps.js`: a table of item kinds (view, code and name expression, date column, filter) and small generator functions, so 39 templates are written as data, not as 39 hand-made queries. It reuses the `items()` top-N and unique-label helpers of `viz-catalog-relations.js` (moved to a shared helper file if the import becomes circular) |
+| Chart | `heatmap` from V06: `labels` (columns), `group` (rows), `values`. Part A and D add `measure` and `order` as parameters; percent measures are worked out in SQL |
+| Picker | The `concept` parameter type already exists (`domain: diagnosis / observation / medication / procedure`). The options come from the `*-concepts` lists in `tpl-options.js`; nothing new on the server |
+| Safety | Read-only SQL through the same checked path; every template has `limitations`; patients counted once per item; same record imported twice changes nothing; no patient ids in any output |
+| Availability | `requires` names both domains, so a template shows unavailable when one side has no records, with the reason |
+| Large data | Top N chosen in SQL; the result is at most 40 rows by 12 columns (split by year is capped at the latest 12 years, by month 12, by age band about 10); the figure says what was left out |
+| Numbers on screen | A cell shows its number when the grid is 15 x 15 or smaller; colour only above that |
+| Drill from a chart | The row label of a heatmap or bar gets an **Explore this item** link that fills the picker of the matching "for one item" template. This is a link that sets parameters, not cross-filtering (which stays out of this round) |
+| Demo data | `node synthetic.js --charts` gets a group S check: at least 15 items in each of the kinds, and at least 5 related items for the chosen demo diagnosis, test, medication and procedure. The generator already links diagnoses to medications and tests in places; missing links are added under `patterns` in the task that finds them missing, as the rules above say |
+| Honesty | Same limits as category I: recorded together is not caused by; a common item appears next to everything because it is common, so the percent-of-column and lift views are there to show that. Heatmaps of invented demo patterns say so |
+
+**Not in this round:** hierarchical roll-up of codes (SNOMED or ATC groups: needs a terminology server), clustering of the rows (stays with no. 135 in V19d), cross-filtering, and saving a favourite heatmap.
 
 ### Waiting for data or analytics (not built until the need is met)
 - M Disease progression: needs a clinician-agreed definition of stages, severity and states.

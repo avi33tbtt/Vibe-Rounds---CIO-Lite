@@ -1,6 +1,6 @@
 # Visualization templates blueprint
 
-Catalogue of 270 proposed visualization templates in 18 categories. It is a build list, **not** a list of what exists. How to build them: PLAN.md "Visualization templates". Task order: TRACKER.md.
+Catalogue of 309 proposed visualization templates in 19 categories (S, nos. 271-309, added 2026-12-18). It is a build list, **not** a list of what exists. How to build them: PLAN.md "Visualization templates". Task order: TRACKER.md.
 
 "Chart" is the intended display. The renderer family that draws it is chosen in each definition.
 
@@ -24,6 +24,7 @@ Catalogue of 270 proposed visualization templates in 18 categories. It is a buil
 | P | Clinical research and evidence visualization | 226-240 | Later |
 | Q | Clinical knowledge and connectome visualizations | 241-255 | Later |
 | R | Executive and clinical intelligence dashboards | 256-270 | V25 |
+| S | Distribution heatmaps and cross-links | 271-309 | S03, V26-V32 |
 
 ## A. Population and demographic visualizations
 
@@ -384,3 +385,66 @@ Catalogue of 270 proposed visualization templates in 18 categories. It is a buil
 | 268 | Clinical pathway dashboard | Multi-panel |
 | 269 | Clinical intelligence executive dashboard | Configurable dashboard |
 | 270 | AI-generated insight visualization dashboard | Dynamic dashboard |
+
+## S. Distribution heatmaps and cross-links
+
+Design: PLAN.md "Distribution heatmaps and cross-links". "Most common N" means the N items recorded for the most patients.
+
+### S1. Distribution of every item (heatmap: items by a split)
+
+| No. | Template | Chart |
+|---|---|---|
+| 271 | Diagnosis and condition distribution | Heatmap |
+| 272 | Observation distribution | Heatmap |
+| 273 | Lab test distribution | Heatmap |
+| 274 | Vital sign distribution | Heatmap |
+| 275 | Medication distribution | Heatmap |
+| 276 | Procedure distribution | Heatmap |
+| 277 | Immunization distribution | Heatmap |
+| 278 | Allergy distribution | Heatmap |
+| 279 | Encounter type distribution | Heatmap |
+| 280 | Lab test result status distribution (below, within, above range) | Heatmap |
+
+### S2. For one item, all of another kind (ranked bar)
+
+| No. | Template | Chart |
+|---|---|---|
+| 281 | For one diagnosis, all tests | Bar |
+| 282 | For one diagnosis, all medications | Bar |
+| 283 | For one diagnosis, all procedures | Bar |
+| 284 | For one diagnosis, all other diagnoses | Bar |
+| 285 | For one diagnosis, all encounter types | Bar |
+| 286 | For one test, all diagnoses | Bar |
+| 287 | For one test, all medications | Bar |
+| 288 | For one test, all procedures | Bar |
+| 289 | For one test, all other tests | Bar |
+| 290 | For one medication, all diagnoses | Bar |
+| 291 | For one medication, all tests | Bar |
+| 292 | For one medication, all procedures | Bar |
+| 293 | For one medication, all other medications | Bar |
+| 294 | For one procedure, all diagnoses | Bar |
+| 295 | For one procedure, all medications | Bar |
+| 296 | For one procedure, all tests | Bar |
+| 297 | For one procedure, all other procedures | Bar |
+
+### S3. For one item, related items by age, gender or year (heatmap)
+
+| No. | Template | Chart |
+|---|---|---|
+| 298 | One diagnosis: related items by split | Heatmap |
+| 299 | One test: related items by split | Heatmap |
+| 300 | One medication: related items by split | Heatmap |
+| 301 | One procedure: related items by split | Heatmap |
+
+### S4. Whole matrices of two kinds (heatmap)
+
+| No. | Template | Chart |
+|---|---|---|
+| 302 | Diagnosis by test matrix | Heatmap |
+| 303 | Diagnosis by medication matrix | Heatmap |
+| 304 | Diagnosis by procedure matrix | Heatmap |
+| 305 | Test by medication matrix | Heatmap |
+| 306 | Test by procedure matrix | Heatmap |
+| 307 | Medication by procedure matrix | Heatmap |
+| 308 | Diagnosis to first test, median days | Heatmap |
+| 309 | Diagnosis to first medication, median days | Heatmap |
