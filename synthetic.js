@@ -851,9 +851,51 @@ function chartCoverage(opts = {}) {
     'J pathways': { inpatient_stays: visits.filter(v => v.class.code === 'IMP').length, patients_with_repeat_visits: several(visits, v => v.period.start) },
     'K data quality (messy on)': { resources_changed_by_messy: (() => { const clean = new Set(all.map(r => JSON.stringify(r))); return messy.filter(r => !clean.has(JSON.stringify(r))).length; })() },
     'L claims': { coverage: by('Coverage').length, claims: by('ExplanationOfBenefit').length },
+    'S heatmaps and links': heatmapCoverage(all, who),
   };
 }
-const emptyGroups = cov => Object.keys(cov).filter(g => Object.values(cov[g]).some(n => !n));
+
+// Group S (distribution heatmaps and cross-links, nos. 271-309): how many different items of each kind there are, and how many
+// related items of other kinds the most common diagnosis, test, medication and procedure have among their patients.
+const itemName = c => c && (c.text || (c.coding && c.coding[0] && (c.coding[0].display || c.coding[0].code)));
+const obsKind = code => r => (r.category || []).some(c => (c.coding || []).some(k => k.code === code));
+function heatmapCoverage(all, who) {
+  const of = t => all.filter(r => r.resourceType === t);
+  const kinds = {
+    dx: [of('Condition'), r => itemName(r.code)],
+    test: [of('Observation').filter(obsKind('laboratory')), r => itemName(r.code)],
+    med: [of('MedicationStatement'), r => itemName(r.medicationCodeableConcept)],
+    proc: [of('Procedure'), r => itemName(r.code)],
+  };
+  const other = {
+    observation: [of('Observation'), r => itemName(r.code)], vital: [of('Observation').filter(obsKind('vital-signs')), r => itemName(r.code)],
+    immunization: [of('Immunization'), r => itemName(r.vaccineCode)], allergy: [of('AllergyIntolerance'), r => itemName(r.code)],
+    encounter: [of('Encounter'), r => r.class && r.class.code],
+  };
+  const patientsBy = ([list, name]) => {   // item -> the patients with at least one record of it
+    const m = new Map();
+    for (const r of list) { const n = name(r); if (n) (m.get(n) || m.set(n, new Set()).get(n)).add(who(r)); }
+    return m;
+  };
+  const maps = Object.fromEntries(Object.entries(kinds).map(([k, v]) => [k, patientsBy(v)]));
+  const out = {};
+  for (const [k, v] of Object.entries({ ...kinds, ...other })) out['items_' + k] = (maps[k] || patientsBy(v)).size;
+  // the fewest other items the most common item of each kind is linked to, over the other three kinds
+  let fewest = Infinity;
+  for (const src of Object.keys(maps)) {
+    const top = [...maps[src]].sort((a, b) => b[1].size - a[1].size)[0][1];
+    for (const dst of Object.keys(maps)) {
+      if (dst === src) continue;
+      fewest = Math.min(fewest, [...maps[dst].values()].filter(ps => [...ps].some(p => top.has(p))).length);
+    }
+  }
+  out.related_items_min = fewest;
+  return out;
+}
+// Smallest accepted count per figure, where more than one is needed. The small kinds are as big as the generator makes them
+// (it has 3 vaccines and 4 encounter classes); nothing is invented to reach a round number.
+const FLOORS = { 'S heatmaps and links': { items_dx: 15, items_med: 15, items_observation: 10, items_test: 5, items_vital: 5, items_proc: 5, items_immunization: 3, items_allergy: 5, items_encounter: 3, related_items_min: 5 } };
+const emptyGroups = cov => Object.keys(cov).filter(g => Object.entries(cov[g]).some(([k, n]) => !n || n < ((FLOORS[g] || {})[k] || 0)));
 
 if (require.main === module && process.argv.includes('--charts')) {
   const cov = chartCoverage();

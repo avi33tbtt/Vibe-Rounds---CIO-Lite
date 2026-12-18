@@ -100,7 +100,6 @@ Read that section first; open [the blueprint](docs/VISUALIZATION_TEMPLATES_BLUEP
 **Comparison and time**
 
 **Distribution heatmaps and cross-links** (category S, nos. 271-309; see PLAN.md "Distribution heatmaps and cross-links"; no new chart types)
-- [ ] S03 (S) Chart demo data check: group S in `node synthetic.js --charts` (at least 15 items per kind; at least 5 related items for a demo diagnosis, test, medication and procedure); add missing links under `patterns` only if the check fails
 - [ ] V26 (S) S part 1: shared helpers and `viz-catalog-heatmaps.js` (item-kind table, `measure`, `order`, `across`, top N, small-cell warning), first template no. 271 (diagnoses and conditions)
 - [ ] V27 (S) S part 2: nos. 272-280 (observations, lab tests, vital signs, medications, procedures, immunizations, allergies, encounter types, lab result status)
 - [ ] V28 (S) S part 3: for one diagnosis, all tests, medications, procedures, other diagnoses, encounter types, nos. 281-285 (concept picker, percent of the chosen item's patients)
